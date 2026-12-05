@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Sanal ortamlar
+.venv/
+venv/
+env/
+
+# Test ve IDE önbellekleri
+.pytest_cache/
+.vscode/
+.idea/
+
+# Geçici arşiv ve kontrol çıktıları
+*.rar
+kod_kontrol.txt
