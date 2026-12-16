@@ -232,6 +232,11 @@ def dogrulama_ekrani_goster() -> None:
         "Kendi imzanızdan **1 veya daha fazla fotoğraf** ekleyin (önerilen: 2–4 adet), "
         "ardından test edilecek imzayı yükleyip **Sonuçlandır** butonuna basın."
     )
+    oto_kagit = st.checkbox(
+        "✂️ Masa / kitap üstü çekimlerde beyaz kağıdı otomatik ayıkla (Önerilen)",
+        value=True,
+        key="ana_oto_kagit",
+    )
 
     # --- 1. ADIM: REFERANS (GERÇEK) İMZALAR ---
     st.subheader("1. Gerçek (Referans) İmzalar")
@@ -247,7 +252,7 @@ def dogrulama_ekrani_goster() -> None:
         for dosya in ref_dosyalar:
             try:
                 bgr = yuklenen_dosyayi_oku(dosya.getvalue())
-                profil = imza_profili_cikar(bgr)
+                profil = imza_profili_cikar(bgr, otomatik_kagit_kirp=oto_kagit)
                 st.session_state["ref_imzalar"].append(
                     {
                         "ad": dosya.name,
@@ -274,9 +279,10 @@ def dogrulama_ekrani_goster() -> None:
         for idx, oge in enumerate(ref_listesi):
             sutun = kart_sutunlari[idx % sutun_sayisi]
             p = oge["profil"]
+            kirp_not = " · ✂️ Kağıt ayıklandı" if p.get("kagit_kirpildi") else ""
             sutun.image(
                 bgr_to_rgb(p["analiz"]["on_isleme"]["bgr"]),
-                caption=f"Referans #{idx + 1} · Tereddüt: {p['tereddut_skoru']:.0f}/100",
+                caption=f"Referans #{idx + 1} · Tereddüt: {p['tereddut_skoru']:.0f}/100{kirp_not}",
                 width="stretch",
             )
             if sutun.button(f"Sil #{idx + 1}", key=f"sil_ref_{idx}"):
@@ -284,11 +290,13 @@ def dogrulama_ekrani_goster() -> None:
 
         if silinecek_idx is not None:
             st.session_state["ref_imzalar"].pop(silinecek_idx)
+            st.session_state["ref_sayac"] += 1
             st.session_state["son_karsilastirma"] = None
             st.rerun()
 
         if st.button("🗑️ Tüm Referansları Temizle"):
             st.session_state["ref_imzalar"] = []
+            st.session_state["ref_sayac"] += 1
             st.session_state["son_karsilastirma"] = None
             st.rerun()
     else:
@@ -308,7 +316,7 @@ def dogrulama_ekrani_goster() -> None:
     if test_dosya is not None:
         try:
             test_bgr = yuklenen_dosyayi_oku(test_dosya.getvalue())
-            test_profil = imza_profili_cikar(test_bgr)
+            test_profil = imza_profili_cikar(test_bgr, otomatik_kagit_kirp=oto_kagit)
             st.session_state["test_imza"] = {
                 "ad": test_dosya.name,
                 "profil": test_profil,
@@ -322,16 +330,18 @@ def dogrulama_ekrani_goster() -> None:
     test_oge = st.session_state["test_imza"]
     if test_oge is not None:
         tp = test_oge["profil"]
+        t_kirp = " · ✂️ Kağıt ayıklandı" if tp.get("kagit_kirpildi") else ""
         t_sol, t_sag = st.columns([1.4, 1.0])
         t_sol.image(
             bgr_to_rgb(tp["analiz"]["on_isleme"]["bgr"]),
-            caption=f"Test İmzası ({test_oge['ad']}) · Tereddüt: {tp['tereddut_skoru']:.0f}/100",
+            caption=f"Test İmzası ({test_oge['ad']}) · Tereddüt: {tp['tereddut_skoru']:.0f}/100{t_kirp}",
             width="stretch",
         )
         with t_sag:
             st.write("Test imzası yüklendi. Aşağıdaki **Sonuçlandır** butonuna basarak karşılaştırabilirsiniz.")
             if st.button("🔄 Test İmzasını Temizle"):
                 st.session_state["test_imza"] = None
+                st.session_state["test_sayac"] += 1
                 st.session_state["son_karsilastirma"] = None
                 st.rerun()
     else:
@@ -424,7 +434,7 @@ def dogrulama_ekrani_goster() -> None:
 
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Genel Uyum", f"%{karsilastirma['uyum_yuzdesi']:.1f}", f"{karsilastirma['ref_sayisi']} referans")
-        m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "4×8 grid + Sobel yön")
+        m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "8×16 kaymalı + Sobel yön")
         m3.metric(
             "Yapı & Baskı",
             f"%{(0.6 * karsilastirma['yapisal_uyum'] + 0.4 * karsilastirma['baski_uyumu']):.1f}",

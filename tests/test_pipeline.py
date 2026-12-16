@@ -184,6 +184,16 @@ class TestImzaAnalizSistemi(unittest.TestCase):
         res_bos = imzalari_karsilastir(p_refs, imza_profili_cikar(bos_beyaz))
         self.assertEqual(res_bos["karar_kodu"], "gecersiz")
 
+        # Renkli/desenli kitap kapağı üstündeki beyaz not kağıdından otomatik imza ayıklama
+        kapak = np.full((700, 900, 3), (35, 40, 170), dtype=np.uint8)
+        cv2.putText(kapak, "MATEMATIK", (40, 110), cv2.FONT_HERSHEY_SIMPLEX, 3.0, (25, 25, 25), 10)
+        not_kagidi = cv2.resize(r1, (440, 220))
+        kapak[220:440, 230:670] = not_kagidi
+        p_kapak = imza_profili_cikar(kapak, otomatik_kagit_kirp=True)
+        self.assertTrue(p_kapak["kagit_kirpildi"])
+        res_kapak = imzalari_karsilastir(p_refs, p_kapak)
+        self.assertEqual(res_kapak["karar_kodu"], "uyusuyor")
+
 
 # [Konsol Raporu]: H1-H3 tüm performans ve doğrulama metriklerini ekrana yazdırır.
 def konsol_dogrulama_raporu() -> None:
