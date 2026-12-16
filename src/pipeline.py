@@ -1,10 +1,9 @@
 """
 Ana Analiz Boru Hattı (`src/pipeline.py`).
 
-1. Hafta Akışı:
-Yalnızca Ön İşleme (`on_isleme_uygula`) ve Eşikleme (`esikleme_karsilastir`)
-aşamalarını çalıştırır; H1 başarı ölçütlerini (< 150 ms ön işleme süresi ve
-Global Otsu'ya göre >= %30 arka plan yanlış pozitif azaltma) döndürür.
+Ön işleme, adaptif/Otsu eşikleme, morfoloji + inceltme + EDT, öznitelik
+çıkarımı ve 0–100 Tereddüt Skoru modüllerini sade ve doğrusal bir akışta
+birleştirir; aşama bazlı süreleri ve H1–H3 başarı doğrulamalarını döndürür.
 """
 
 import time
@@ -12,30 +11,36 @@ import time
 import cv2
 import numpy as np
 
+from src.features import oznitelik_cikar
+from src.morphology import morfolojik_analiz_yap
 from src.preprocessing import on_isleme_uygula
+from src.scoring import tereddut_skoru_hesapla
 from src.thresholding import esikleme_karsilastir
 
 
-# [1. Hafta Ana Akışı]: Ön işleme ve adaptif eşikleme aşamalarını çalıştırıp H1 hedeflerini ölçer.
+# [Ana İşlem Akışı]: Tüm klasik görüntü işleme aşamalarını sırayla çalıştırır ve süreleri ölçer.
 def imza_analiz_et(
     goruntu_bgr: np.ndarray,
     maks_boyut: int = 1400,
     blok_boyutu: int = 51,
     c_sabiti: float = 13.0,
+    inceltme_yontemi: str = "thin",
     histogram_esitle: bool = False,
+    renk_haritasi_turu: str = "JET",
+    opaklik: float = 0.80,
     referans_arka_plan: np.ndarray | None = None,
 ) -> dict:
-    """1. hafta kapsamında ön işleme ve adaptif/Otsu eşikleme akışını yürütür."""
+    """İmza görüntüsünü uçtan uca klasik yöntemlerle analiz eder ve sonuç sözlüğü döndürür."""
     toplam_baslangic = time.perf_counter()
 
-    # 1. Aşama: Ön İşleme (Ders 2, 4, 5, 6, 8, 11 - H1 hedefi < 150 ms)
+    # 1. Aşama: Ön İşleme (Ders 2, 4, 5, 6, 8, 11)
     on_isleme = on_isleme_uygula(
         goruntu_bgr=goruntu_bgr,
         maks_boyut=maks_boyut,
         histogram_esitle=histogram_esitle,
     )
 
-    # Referans arka plan maskesi verildiyse ve görüntü küçültüldüyse maskeyi eşleştir
+    # Referans arka plan maskesi verildiyse ve görüntü küçültüldüyse maskeyi de eşleştir
     ref_arka_plan = referans_arka_plan
     if (
         referans_arka_plan is not None
@@ -51,7 +56,7 @@ def imza_analiz_et(
             > 0
         )
 
-    # 2. Aşama: Global Otsu vs Adaptif Gauss Eşikleme (Ders 10 - H1 hedefi >= %30 FP azalma)
+    # 2. Aşama: Global Otsu vs Adaptif Gauss Eşikleme (Ders 10)
     esikleme = esikleme_karsilastir(
         gurultusuz_l=on_isleme["gurultusuz_l"],
         murekkep_koyulugu=on_isleme["murekkep_koyulugu"],
@@ -60,26 +65,64 @@ def imza_analiz_et(
         referans_arka_plan=ref_arka_plan,
     )
 
-    # TODO (Hafta 2): src/morphology.py -> morfolojik_analiz_yap() entegrasyonu eklenecek.
-    # TODO (Hafta 2): src/features.py -> oznitelik_cikar() entegrasyonu eklenecek.
-    # TODO (Hafta 3): src/scoring.py -> tereddut_skoru_hesapla() entegrasyonu eklenecek.
+    # 3. Aşama: Morfoloji, Sınır Çıkarımı, 1-px İskelet ve EDT (Ders 7, 11)
+    morfoloji = morfolojik_analiz_yap(
+        ikili_maske=esikleme["adaptif_maske"],
+        yontem=inceltme_yontemi,
+    )
+
+    # 4. Aşama: Kalınlık Varyansı, Mürekkep Yoğunluğu, Blob ve Sobel/Canny Titreme (Ders 7, 8, 9, 11)
+    oznitelikler = oznitelik_cikar(
+        gurultusuz_l=on_isleme["gurultusuz_l"],
+        murekkep_koyulugu=on_isleme["murekkep_koyulugu"],
+        temiz_maske=morfoloji["temiz_maske"],
+        sinir_maskesi=morfoloji["sinir_maskesi"],
+        iskelet_maskesi=morfoloji["iskelet_maskesi"],
+        uzaklik_haritasi=morfoloji["uzaklik_haritasi"],
+        iskelet_kalinliklari=morfoloji["iskelet_kalinliklari"],
+    )
+
+    # 5. Aşama: 0-100 Tereddüt Skoru ve Colormap Isı Haritası (Ders 4, 8)
+    skorlama = tereddut_skoru_hesapla(
+        bgr=on_isleme["bgr"],
+        temiz_maske=morfoloji["temiz_maske"],
+        uzaklik_haritasi=morfoloji["uzaklik_haritasi"],
+        murekkep_koyulugu=on_isleme["murekkep_koyulugu"],
+        oznitelikler=oznitelikler,
+        kopukluk_yuzde=morfoloji["kopukluk_yuzde"],
+        renk_haritasi_turu=renk_haritasi_turu,
+        opaklik=opaklik,
+    )
 
     toplam_ms = (time.perf_counter() - toplam_baslangic) * 1000.0
+    toplam_sn = toplam_ms / 1000.0
+
     sureler = {
         "on_isleme_ms": on_isleme["sure_ms"],
         "esikleme_ms": esikleme["sure_ms"],
+        "morfoloji_ms": morfoloji["sure_ms"],
+        "oznitelik_ms": oznitelikler["sure_ms"],
+        "skorlama_ms": skorlama["sure_ms"],
         "toplam_ms": toplam_ms,
-        "toplam_sn": toplam_ms / 1000.0,
+        "toplam_sn": toplam_sn,
     }
 
     hedefler = {
         "h1_on_isleme_uygun": on_isleme["sure_ms"] < 150.0,
         "h1_fp_azalma_uygun": esikleme["fp_azalma_yuzde"] >= 30.0,
+        "h2_iskelet_uygun": (
+            morfoloji["bir_piksel_uyum_yuzde"] >= 99.9
+            and morfoloji["kopukluk_yuzde"] < 2.0
+        ),
+        "h3_toplam_sure_uygun": toplam_sn < 1.0,
     }
 
     return {
         "on_isleme": on_isleme,
         "esikleme": esikleme,
+        "morfoloji": morfoloji,
+        "oznitelikler": oznitelikler,
+        "skorlama": skorlama,
         "sureler": sureler,
         "hedefler": hedefler,
     }

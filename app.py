@@ -1,10 +1,9 @@
 """
 YZM209 - Sayısal Görüntü İşleme Bireysel Proje Arayüzü (`app.py`).
 
-1. Hafta Sürümü:
-Ön işleme (CIELAB L*, doğrusal kontrast germe, medyan/Gauss filtre,
-histogram ve görüntü negatifi) ile Global Otsu vs Adaptif Gauss eşikleme
-karşılaştırmasını etkileşimli olarak görselleştirir.
+2. Hafta Sürümü (H1 + H2 Aktif, H3 Ön Puanlama):
+Yalnızca OpenCV, NumPy, SciPy, scikit-image, Matplotlib ve temel Streamlit
+bileşenleri kullanılarak oluşturulmuş etkileşimli imza analiz arayüzüdür.
 """
 
 import cv2
@@ -23,7 +22,7 @@ def bgr_to_rgb(bgr: np.ndarray) -> np.ndarray:
 
 
 # [Ders 4 - Harita Renklendirme]: 2B sayısal haritayı Ders 4 Colormap ile görselleştirir.
-def harita_renklendir(harita_2b: np.ndarray, colormap: int = cv2.COLORMAP_HOT) -> np.ndarray:
+def harita_renklendir(harita_2b: np.ndarray, colormap: int = cv2.COLORMAP_JET) -> np.ndarray:
     """2B sayısal haritayı [0, 255] aralığına çekip OpenCV renk haritasıyla RGB döndürür."""
     arr = harita_2b.astype(np.float32)
     en_buyuk = float(np.max(arr))
@@ -60,19 +59,36 @@ def histogram_grafigi_ciz(hist_ham: np.ndarray, hist_kontrast: np.ndarray) -> pl
     return fig
 
 
-# [Ana Arayüz - 1. Hafta]: Ön işleme ve adaptif eşikleme (H1) sonuçlarını etkileşimli sunar.
+# [Matplotlib Bar Grafiği]: Tereddüt skoruna katkı sağlayan 4 alt faktörü görselleştirir.
+def katki_grafigi_ciz(faktor_katkilari: dict[str, float]) -> plt.Figure:
+    """Faktörlerin toplam ön skora puan katkısını yatay çubuk grafikle gösterir."""
+    isimler = list(faktor_katkilari.keys())
+    degerler = list(faktor_katkilari.values())
+
+    fig, ax = plt.subplots(figsize=(6.0, 2.8))
+    ax.barh(isimler, degerler, color=["#3B82F6", "#F97316", "#EF4444", "#8B5CF6"])
+    ax.set_xlabel("Ön Skora Katkı (Puan)")
+    ax.set_title("0–100 Ön Tereddüt Skoru Faktör Katkıları")
+    ax.set_xlim(0, max(35.0, max(degerler) + 5.0))
+    ax.grid(axis="x", alpha=0.25)
+    fig.tight_layout()
+    return fig
+
+
+# [Ana Arayüz - 2. Hafta]: H1 ön işleme/eşikleme ile H2 morfoloji, EDT ve basınç ısı haritasını sunar.
 def main() -> None:
     """Streamlit uygulamasını çalıştırır."""
     st.set_page_config(
-        page_title="YZM209 İmza Analiz Sistemi (1. Hafta)",
+        page_title="YZM209 İmza Kalınlığı ve Tereddüt Analiz Sistemi (2. Hafta)",
         page_icon="✒️",
         layout="wide",
     )
 
-    st.title("✒️ İmza Görüntülerinde Adaptif Eşikleme ve Ön İşleme Analizi")
+    st.title("✒️ İmza Görüntülerinde Mürekkep Kalınlığı ve Tereddüt Analiz Sistemi")
     st.caption(
-        "YZM209 Sayısal Görüntü İşleme — 1. Hafta Prototipi (H1): "
-        "CIELAB L*, Doğrusal Kontrast Germe, Medyan/Gauss Filtre ve Otsu vs Adaptif Gauss Eşikleme"
+        "YZM209 Sayısal Görüntü İşleme — 2. Hafta Sürümü (H1 + H2 Aktif): "
+        "CIELAB L*, Kontrast Germe, Adaptif Gauss Eşikleme, Morfolojik İnceltme, "
+        "EDT Kalınlık, Blob Tespiti, Sobel/Canny ve Basınç Isı Haritası"
     )
 
     with st.sidebar:
@@ -90,10 +106,10 @@ def main() -> None:
             senaryo = st.selectbox(
                 "Sentetik test senaryosu:",
                 options=[
-                    "Akıcı İmza (Gölgeli Kağıt + Gürültü — H1 Testi)",
-                    "Akıcı / Kararlı İmza (Temiz)",
                     "Tereddütlü İmza (Gölgeli Kağıt + Gürültü)",
                     "Tereddütlü / Titrek İmza (Temiz)",
+                    "Akıcı İmza (Gölgeli Kağıt + Gürültü — H1 Testi)",
+                    "Akıcı / Kararlı İmza (Temiz)",
                 ],
                 index=0,
             )
@@ -119,10 +135,13 @@ def main() -> None:
                     return
 
         st.divider()
-        st.header("2. 1. Hafta Parametreleri")
+        st.header("2. Yöntem Parametreleri")
         blok_boyutu = st.slider("Adaptif Blok Boyutu (Ders 10)", 15, 95, 51, step=2)
         c_sabiti = st.slider("Adaptif C Sabiti (Ders 10)", 3.0, 25.0, 13.0, step=0.5)
+        inceltme_yontemi = st.selectbox("İskelet Yöntemi (Ders 11)", ["thin", "skeletonize"], index=0)
         histogram_esitle = st.checkbox("Histogram Eşitleme Uygula (Ders 6)", value=False)
+        renk_haritasi = st.selectbox("Basınç Isı Haritası Rengi (Ders 4)", ["JET", "HOT"], index=0)
+        opaklik = st.slider("Isı Haritası Opaklığı", 0.30, 1.00, 0.80, step=0.05)
 
     if girdi_bgr is None:
         st.info("Analiz için soldan bir demo senaryosu seçin veya imza dosyası yükleyin.")
@@ -132,55 +151,80 @@ def main() -> None:
         goruntu_bgr=girdi_bgr,
         blok_boyutu=blok_boyutu,
         c_sabiti=c_sabiti,
+        inceltme_yontemi=inceltme_yontemi,
         histogram_esitle=histogram_esitle,
+        renk_haritasi_turu=renk_haritasi,
+        opaklik=opaklik,
         referans_arka_plan=ref_arka_plan,
     )
 
     on = sonuc["on_isleme"]
     esik = sonuc["esikleme"]
+    morf = sonuc["morfoloji"]
+    ozn = sonuc["oznitelikler"]
+    skor = sonuc["skorlama"]
     sure = sonuc["sureler"]
     hedef = sonuc["hedefler"]
 
-    # H1 Metrik Kartları
-    k1, k2, k3, k4 = st.columns(4)
+    # Ön değerlendirme bandı
+    st.markdown(
+        f"""
+        <div style="padding:14px 18px; border-radius:10px; border-left:6px solid {skor['seviye_rengi']};
+                    background-color:rgba(128,128,128,0.08); margin-bottom:14px;">
+            <div style="font-size:0.9rem; opacity:0.8;">2. Hafta Ön Değerlendirme (H3 CEDAR kalibrasyonu 3. haftada)</div>
+            <div style="font-size:1.35rem; font-weight:700; color:{skor['seviye_rengi']};">
+                Ön Tereddüt Skoru: {skor['tereddut_skoru']:.1f} / 100 — {skor['seviye_etiketi']}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # H1-H2 Metrik Kartları
+    k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric(
         "Ön İşleme Süresi (H1)",
         f"{sure['on_isleme_ms']:.1f} ms",
-        "Hedef < 150 ms OK" if hedef["h1_on_isleme_uygun"] else "Hedef aşıldı",
+        "H1 < 150 ms OK" if hedef["h1_on_isleme_uygun"] else "Hedef aşıldı",
     )
     k2.metric(
-        "Toplam H1 Süresi",
-        f"{sure['toplam_ms']:.1f} ms",
-        f"Eşikleme: {sure['esikleme_ms']:.1f} ms",
-    )
-    k3.metric(
         "Arka Plan FP Azalma (H1)",
         f"%{esik['fp_azalma_yuzde']:.1f}",
-        "Hedef >= %30 OK" if hedef["h1_fp_azalma_uygun"] else "Düz/Gölgesiz zemin",
+        f"Otsu %{esik['otsu_arka_plan_fp']*100:.2f} -> Adaptif %{esik['adaptif_arka_plan_fp']*100:.2f}",
+    )
+    k3.metric(
+        "İskelet Kopukluk (H2)",
+        f"%{morf['kopukluk_yuzde']:.2f}",
+        f"1px uyum %{morf['bir_piksel_uyum_yuzde']:.1f}",
     )
     k4.metric(
-        "Otsu vs Adaptif FP",
-        f"%{esik['adaptif_arka_plan_fp']*100:.2f}",
-        f"Global Otsu: %{esik['otsu_arka_plan_fp']*100:.2f}",
+        "Kalınlık / Blob (H2)",
+        f"{ozn['kalinlik_ortalama']:.2f} px",
+        f"CV={ozn['kalinlik_cv']:.3f} | {ozn['blob_sayisi']} blob",
+    )
+    k5.metric(
+        "Toplam Süre (< 1 sn)",
+        f"{sure['toplam_ms']:.1f} ms",
+        f"{sure['toplam_sn']:.3f} sn",
     )
 
-    # Ana Görsel Kıyaslama
-    st.subheader("Girdi Görüntüsü ve Adaptif Gauss İkili Maskesi")
+    # Girdi ve Basınç/Tereddüt Isı Haritası Bindirmesi (H2)
+    st.subheader("Mürekkep Kalınlığı ve Basınç Isı Haritası (H2 — Ders 4 Colormap)")
     sol, sag = st.columns(2)
     sol.image(bgr_to_rgb(on["bgr"]), caption="Girdi İmza Görüntüsü", width="stretch")
     sag.image(
-        esik["adaptif_maske"],
-        caption=f"Adaptif Gauss Maskesi (blok={esik['blok_boyutu']}, C={esik['c_sabiti']:.1f})",
-        clamp=True,
+        bgr_to_rgb(skor["bindirme_bgr"]),
+        caption=f"Basınç/Tereddüt Isı Haritası ({renk_haritasi}) + D1..Dn Duraksama Noktaları",
         width="stretch",
     )
 
-    # Sekmeli Aşama Görselleri (1. Hafta Kapsamı)
-    tab1, tab2, tab3 = st.tabs(
+    # Ders Modüllerine Göre Sekmeli Ara Adım Görselleri
+    tab1, tab2, tab3, tab4 = st.tabs(
         [
-            "1. Ön İşleme & Histogram (Ders 2, 4, 5, 6, 8)",
-            "2. Eşikleme: Otsu vs. Adaptif (Ders 10)",
-            "3. Morfoloji & Tereddüt Skoru (Hafta 2–3)",
+            "1. Ön İşleme & Histogram (H1)",
+            "2. Eşikleme: Otsu vs. Adaptif (H1)",
+            "3. Morfoloji, İskelet & EDT (H2)",
+            "4. Gradyan, Öznitelikler & Hafta 3 Hazırlığı (H2/H3)",
         ]
     )
 
@@ -222,11 +266,72 @@ def main() -> None:
         )
 
     with tab3:
-        st.info(
-            "Morfolojik inceltme (skeletleştirme), Öklid uzaklık dönüşümü (EDT), "
-            "duraksama noktası (blob) çıkarımı, Sobel/Canny kenar titreme analizi "
-            "ve 0–100 Tereddüt Skoru / ısı haritası modülleri sonraki haftalarda (Hafta 2–3) eklenecektir."
+        m1, m2 = st.columns(2)
+        m1.image(morf["temiz_maske"], caption="Açma + Kapama + Delik Doldurma (Ders 11)", clamp=True, width="stretch")
+        m2.image(morf["sinir_maskesi"], caption="Sınır Çıkarımı: A - (A erode B) (Ders 11)", clamp=True, width="stretch")
+
+        m3, m4 = st.columns(2)
+        m3.image(
+            morf["iskelet_maskesi"],
+            caption=f"1-px İskelet ({inceltme_yontemi}) | Kopukluk: %{morf['kopukluk_yuzde']:.2f}",
+            clamp=True,
+            width="stretch",
         )
+        m4.image(
+            harita_renklendir(morf["uzaklik_haritasi"], cv2.COLORMAP_JET),
+            caption="Öklid Uzaklık Dönüşümü (EDT Yarıçap Haritası)",
+            width="stretch",
+        )
+
+    with tab4:
+        st.info(
+            "H2 kapsamında Sobel/Canny kenar analizi, duraksama noktaları ve basınç ısı haritası aktif edilmiştir. "
+            "Açık kaynaklı CEDAR veri kümesi ve gerçek mobil kamera test seti üzerindeki akıcı/tereddütlü "
+            "sınıflandırma başarımı (Doğruluk, F1, ROC) ile ağırlık kalibrasyonu 3. haftada (H3) tamamlanacaktır."
+        )
+
+        g1, g2 = st.columns(2)
+        g1.image(
+            harita_renklendir(ozn["sobel_haritasi"], cv2.COLORMAP_HOT),
+            caption=f"Sobel Gradyan Büyüklüğü (Ders 9) | Ort: {ozn['sobel_buyukluk_ort']:.1f}",
+            width="stretch",
+        )
+        g2.image(
+            ozn["canny_haritasi"],
+            caption=f"Canny Kenar Haritası (Ders 9) | Oran: {ozn['canny_iskelet_orani']:.2f}",
+            clamp=True,
+            width="stretch",
+        )
+
+        s_sol, s_sag = st.columns([1.2, 1.0])
+        with s_sol:
+            katki_fig = katki_grafigi_ciz(skor["faktor_katkilari"])
+            st.pyplot(katki_fig)
+            plt.close(katki_fig)
+        with s_sag:
+            st.markdown("**Ön Değerlendirme Bulguları:**")
+            for madde in skor["aciklamalar"]:
+                st.markdown(f"- {madde}")
+            st.image(bgr_to_rgb(skor["salt_isi_bgr"]), caption=f"Salt Isı Haritası ({renk_haritasi})", width="stretch")
+
+        st.markdown("### Nicel Öznitelik ve Süre Tablosu")
+        tablo_verisi = [
+            {"Metrik": "Ortalama Çizgi Kalınlığı", "Değer": f"{ozn['kalinlik_ortalama']:.2f} px"},
+            {"Metrik": "Çizgi Kalınlığı Varyansı", "Değer": f"{ozn['kalinlik_varyans']:.3f} px²"},
+            {"Metrik": "Kalınlık Değişim Katsayısı (CV)", "Değer": f"{ozn['kalinlik_cv']:.3f}"},
+            {"Metrik": "Ortalama Mürekkep Yoğunluğu", "Değer": f"{ozn['murekkep_yogunluk_ort']:.3f}"},
+            {"Metrik": "Tespit Edilen Duraksama (Blob)", "Değer": f"{ozn['blob_sayisi']} adet ({ozn['bin_px_basina_blob']:.2f} / 1000 px)"},
+            {"Metrik": "Sobel Yön Salınımı (radyan)", "Değer": f"{ozn['sobel_yon_salinimi']:.4f}"},
+            {"Metrik": "Sınır Pürüzlülüğü", "Değer": f"{ozn['sinir_puruzlulugu']:.4f}"},
+            {"Metrik": "Kenar Titreme İndeksi", "Değer": f"{ozn['kenar_titreme_indeksi']:.3f}"},
+            {"Metrik": "Ön İşleme / Eşikleme / Morfoloji", "Değer": f"{sure['on_isleme_ms']:.1f} / {sure['esikleme_ms']:.1f} / {sure['morfoloji_ms']:.1f} ms"},
+            {"Metrik": "Öznitelik / Isı Haritası / Toplam", "Değer": f"{sure['oznitelik_ms']:.1f} / {sure['skorlama_ms']:.1f} / {sure['toplam_ms']:.1f} ms"},
+        ]
+        st.table(tablo_verisi)
+
+        if ozn["duraksama_noktalari"]:
+            st.markdown("### Tespit Edilen Duraksama Noktaları")
+            st.table(ozn["duraksama_noktalari"])
 
 
 if __name__ == "__main__":
