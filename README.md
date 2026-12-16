@@ -35,7 +35,8 @@ YZM209_Imza_Analiz/
 ├── KOD_ACIKLAMASI.md       # Sözlü savunma çalışma rehberi ve 10 soru-cevap
 ├── README.md               # Kurulum, kullanım ve H1–H4 doğrulama özeti
 ├── requirements.txt        # Klasik DIP ve Streamlit bağımlılıkları
-├── app.py                  # 5 sekmeli etkileşimli Streamlit arayüzü
+├── packages.txt            # Streamlit Community Cloud (Linux) OpenCV sistem kütüphaneleri
+├── app.py                  # Sade Doğrulama Ana Ekranı + Teknik Analiz (H1–H4) Arayüzü
 ├── evaluate_h3.py          # H3 sınıflandırma ve CEDAR kıyaslama betiği
 ├── src/
 │   ├── __init__.py
@@ -44,11 +45,12 @@ YZM209_Imza_Analiz/
 │   ├── morphology.py       # H2: Açma/kapama, delik doldurma, beta(A), thin/skeletonize, EDT
 │   ├── features.py         # H2: Kalınlık varyansı, yoğunluk, blob, Sobel/Canny titreme
 │   ├── scoring.py          # H3: 0–100 Tereddüt Skoru ve COLORMAP_JET/HOT ısı haritası
+│   ├── comparison.py       # Canlı Doğrulama: 4x8 grid, Sobel yön histogramı, Hu momentleri
 │   ├── pipeline.py         # Ana analiz akışı, süre ölçümü ve H1–H3 denetimi
 │   └── samples.py          # Sentetik akıcı/tereddütlü ve gölgeli imza üreticisi
 └── tests/
     ├── __init__.py
-    └── test_pipeline.py    # H1–H3 birim/entegrasyon testleri (6 test)
+    └── test_pipeline.py    # H1–H3 ve çoklu referans birim/entegrasyon testleri (7 test)
 ```
 
 ---
@@ -77,10 +79,16 @@ python evaluate_h3.py
 python evaluate_h3.py --cedar-dir "YOL\cedar" --maks-yazar 55
 ```
 
-### Streamlit Arayüzünü Başlatma
+### Streamlit Arayüzünü Başlatma (Yerel veya Telefon / Web)
 
 ```powershell
+# Sadece bilgisayar:
 streamlit run app.py
+
+# Aynı Wi-Fi / iPhone Hotspot üzerinden telefondan erişim:
+streamlit run app.py --server.address 0.0.0.0
 ```
+
+> **Ücretsiz Web Yayını (Streamlit Community Cloud):** Bu depo `requirements.txt` ve `packages.txt` dosyalarıyla doğrudan [share.streamlit.io](https://share.streamlit.io) üzerinde 1 dakikada `https://` adresli web uygulaması olarak yayınlanabilir (iPhone Safari'den *"Ana Ekrana Ekle"* ile uygulama gibi açılabilir).
 
 Ayrıntılı satır ve slayt açıklamaları ile sözlü savunma soru-cevapları için [KOD_ACIKLAMASI.md](KOD_ACIKLAMASI.md) dosyasına bakabilirsiniz.

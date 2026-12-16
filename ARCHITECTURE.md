@@ -57,7 +57,8 @@ YZM209_Imza_Analiz/
 ├── KOD_ACIKLAMASI.md        # Sözlü savunma çalışma rehberi ve 10 soru-cevap
 ├── README.md                # Kurulum, kullanım, H1–H4 sonuçları ve ilerleme (%100)
 ├── requirements.txt         # OpenCV, NumPy, SciPy, scikit-image, Matplotlib, Streamlit
-├── app.py                   # Etkileşimli Streamlit arayüzü (5 sekme)
+├── packages.txt             # Streamlit Cloud Linux OpenCV sistem paketleri (libgl1, libglib2.0-0)
+├── app.py                   # Ana Doğrulama Ekranı + Gelişmiş Teknik Analiz (H1–H4)
 ├── evaluate_h3.py           # H3 sınıflandırma ve CEDAR/mobil kamera kıyaslama betiği
 ├── src/
 │   ├── __init__.py
@@ -66,9 +67,10 @@ YZM209_Imza_Analiz/
 │   ├── morphology.py        # H2: Morfoloji, sınır, iskelet ve EDT
 │   ├── features.py          # H2: Kalınlık, yoğunluk, blob ve Sobel/Canny titreme
 │   ├── scoring.py           # H3: 0–100 Tereddüt Skoru ve ısı haritası
+│   ├── comparison.py        # Canlı Doğrulama: Çoklu referanslı klasik imza karşılaştırma
 │   ├── pipeline.py          # Ana akış, süre ölçümü ve H1–H3 doğrulama
 │   └── samples.py           # Sentetik akıcı/titrek ve mobil-ışık test üreticisi
 └── tests/
     ├── __init__.py
-    └── test_pipeline.py     # H1–H3 birim/entegrasyon testleri ve konsol doğrulaması
+    └── test_pipeline.py     # H1–H3 ve çoklu referans birim/entegrasyon testleri (7 test)
 ```

@@ -23,6 +23,7 @@ if str(PROJE_KOKU) not in sys.path:
     sys.path.insert(0, str(PROJE_KOKU))
 
 from evaluate_h3 import akici_tereddutlu_degerlendir, mobil_kamera_benzetimi
+from src.comparison import imza_profili_cikar, imzalari_karsilastir
 from src.morphology import morfolojik_analiz_yap
 from src.pipeline import imza_analiz_et
 from src.preprocessing import on_isleme_uygula
@@ -148,6 +149,40 @@ class TestImzaAnalizSistemi(unittest.TestCase):
         sonuc_bos = imza_analiz_et(bos_beyaz)
         self.assertGreaterEqual(sonuc_bos["skorlama"]["tereddut_skoru"], 0.0)
         self.assertLess(sonuc_bos["sureler"]["toplam_sn"], 1.0)
+
+    # [Test 7 - Çoklu Referans Karşılaştırma]: Aynı kişi vs taklit vs farklı imza ayrımını doğrular.
+    def test_coklu_referans_imza_karsilastirma(self) -> None:
+        r1, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=10)
+        r2, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=11)
+        r3, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=12)
+        p_refs = [imza_profili_cikar(r) for r in (r1, r2, r3)]
+
+        # Aynı kişinin farklı kamera ölçeği + mobil ışıklı yeni imzası -> Uyuşuyor
+        ayni_img, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=14)
+        ayni_mob = mobil_kamera_benzetimi(cv2.resize(ayni_img, (720, 260)), egim_derece=1.2)
+        res_ayni = imzalari_karsilastir(p_refs, imza_profili_cikar(ayni_mob))
+        self.assertEqual(res_ayni["karar_kodu"], "uyusuyor")
+        self.assertGreaterEqual(res_ayni["uyum_yuzdesi"], 74.0)
+
+        # Tereddütlü taklit -> Uyuşmuyor / Riskli ve aynı kişiden belirgin düşük
+        taklit_img, _ = tereddutlu_imza_uret(duzensiz_aydinlatma=True, tohum=25)
+        taklit_mob = mobil_kamera_benzetimi(taklit_img, egim_derece=-1.2)
+        res_taklit = imzalari_karsilastir(p_refs, imza_profili_cikar(taklit_mob))
+        self.assertIn(res_taklit["karar_kodu"], ("riskli", "uyusmuyor"))
+        self.assertGreater(res_ayni["uyum_yuzdesi"] - res_taklit["uyum_yuzdesi"], 15.0)
+
+        # Tamamen farklı şekilli imza (dikey yoğun çizim) -> Uyuşmuyor
+        farkli = np.full((320, 320, 3), 245, dtype=np.uint8)
+        for xv in range(80, 240, 35):
+            cv2.line(farkli, (xv, 35), (xv, 285), (30, 30, 30), 7)
+        res_farkli = imzalari_karsilastir(p_refs, imza_profili_cikar(farkli))
+        self.assertEqual(res_farkli["karar_kodu"], "uyusmuyor")
+        self.assertLess(res_farkli["uyum_yuzdesi"], 58.0)
+
+        # Boş kağıt -> güvenli 'gecersiz' yanıtı
+        bos_beyaz = np.full((200, 500, 3), 245, dtype=np.uint8)
+        res_bos = imzalari_karsilastir(p_refs, imza_profili_cikar(bos_beyaz))
+        self.assertEqual(res_bos["karar_kodu"], "gecersiz")
 
 
 # [Konsol Raporu]: H1-H3 tüm performans ve doğrulama metriklerini ekrana yazdırır.

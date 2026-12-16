@@ -35,12 +35,13 @@ Bu belge, projedeki her dosya ve fonksiyonun ne yaptığını, hangi kod satır�
 - **`isi_haritasi_olustur(...)`**: Kalınlık aşımı, mürekkep koyuluğu, kenar salınımı ve duraksama odaklarını `cv2.GaussianBlur` ile birleştirip Ders 4'teki `cv2.COLORMAP_JET` veya `COLORMAP_HOT` ile renklendirir ve `cv2.addWeighted` ile imza üzerine bindirir.
 - **`tereddut_skoru_hesapla(...)`**: Kalınlık değişkenliği (%25), duraksama blob yoğunluğu (%30), kenar titremesi (%30) ve mürekkep/kopukluk (%15) alt skorlarından 0–100 Tereddüt Skoru ve Türkçe yorum maddeleri üretir.
 
-### `src/pipeline.py`, `src/samples.py`, `evaluate_h3.py`, `app.py` ve `tests/test_pipeline.py`
+### `src/comparison.py`, `src/pipeline.py`, `src/samples.py`, `evaluate_h3.py`, `app.py` ve `tests/test_pipeline.py`
+- **`imza_profili_cikar` / `imzalari_karsilastir` (`src/comparison.py`)**: Fotoğraftaki kenar çerçeve artıklarını eler, imzayı otomatik kırpar ve kamera uzaklığından bağımsız 4×8 yoğunluk ızgarası, yatay/dikey projeksiyon, Ders 9 Sobel 8-yön yazı eğimi histogramı ve Ders 11 `cv2.HuMoments` çıkarır. 1 veya çoklu (2–4+) referans imzayla test imzasını kıyaslayarak `%0–%100` uyum oranı ve 3 kademeli (`Uyuşuyor / Riskli / Uyuşmuyor`) karar verir (CEDAR 20 yazar / 3 referansta `%90.00` doğruluk).
 - **`imza_analiz_et(...)` (`src/pipeline.py`)**: Ön işleme, eşikleme, morfoloji, öznitelik çıkarımı ve puanlama fonksiyonlarını sırayla çağırır, her adımın süresini ölçer ve H1–H3 başarı hedeflerini denetler.
 - **`akici_imza_uret` / `tereddutlu_imza_uret` (`src/samples.py`)**: Testler ve demo ekranı için kontrollü temiz/gölgeli, akıcı/titrek sentetik imza görüntüleri oluşturur.
 - **`evaluate_h3.py`**: Akıcı/tereddütlü ve mobil kamera benzetimli test seti ile (mevcutsa) CEDAR veri kümesi üzerinde H1–H3 sınıflandırma başarımını (Doğruluk, Kesinlik, Duyarlılık, F1, karmaşıklık matrisi ve ortalama ms) ölçer.
-- **`main()` (`app.py`)**: Streamlit ile dosya yükleme veya demo seçimi sunar; sekmeler içinde tüm ara aşamaları, `Matplotlib` histogram (`cv2.calcHist`), katkı grafiklerini ve deneysel doğrulama özetini gösterir.
-- **`tests/test_pipeline.py`**: Tüm modüllerin matematiksel doğruluğunu ve H1 (`<150 ms`, `>=%30` FP azalma), H2 (`<%2` kopukluk), H3 (`<1 sn`, sınıflandırma ayrımı) hedeflerini doğrular.
+- **`main()` (`app.py`)**: Ana ekranda telefon/sunum dostu çoklu referanslı imza doğrulama akışını (`Referans Ekle → Test Ekle → Sonuçlandır`), ikinci modda ise tüm H1–H4 teknik aşamalarını (`Matplotlib` histogram, Otsu vs Adaptif, Morfoloji, Sobel/Canny, yakınlaştırma ve H3 doğrulaması) sunar; `PIL.ImageOps.exif_transpose` ile iPhone fotoğraf yönünü otomatik düzeltir.
+- **`tests/test_pipeline.py`**: Tüm modüllerin matematiksel doğruluğunu, çoklu referans karşılaştırma ayrımını ve H1 (`<150 ms`, `>=%30` FP azalma), H2 (`<%2` kopukluk), H3 (`<1 sn`, sınıflandırma ayrımı) hedeflerini doğrular (7 test).
 
 ---
 
