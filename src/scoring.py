@@ -1,14 +1,10 @@
 """
-Basınç Isı Haritası ve Ön Tereddüt Puanlama Modülü (`src/scoring.py`).
+Tereddüt Puanlama ve Isı Haritası Modülü (`src/scoring.py`).
 
-2. Hafta Durumu:
-- H2 kapsamında `isi_haritasi_olustur` ile `COLORMAP_JET` / `COLORMAP_HOT`
-  renkli mürekkep kalınlığı ve basınç ısı haritası üretimi tamamlandı.
-- H3 kapsamında 4 ağırlıklı bileşenle ön puanlama (`tereddut_skoru_hesapla`)
-  eklendi.
-# TODO (Hafta 3): Açık kaynaklı CEDAR veri kümesi ve gerçek mobil kamera test
-#                 seti üzerinde eşik/ağırlık kalibrasyonu ve sınıflandırma
-#                 başarımı (Doğruluk, F1, ROC) değerlendirilecektir.
+Ders 4 ve Ders 8 yöntemleriyle:
+- 4 açıklanabilir öznitelik grubundan 0–100 Tereddüt Skoru hesaplar.
+- Ders 4'teki OpenCV Colormap (COLORMAP_JET veya COLORMAP_HOT) kullanarak
+  renkli basınç/tereddüt ısı haritası ve imza üstü bindirme (overlay) üretir.
 """
 
 import time
@@ -17,7 +13,7 @@ import cv2
 import numpy as np
 
 
-# [Skor Sınıflandırması]: 0-100 arası ön puanı okunabilir seviyeye ve renk koduna eşler.
+# [Skor Sınıflandırması]: 0-100 arası tereddüt puanını okunabilir seviyeye ve renk koduna eşler.
 def tereddut_seviyesi_belirle(skor: float) -> tuple[str, str]:
     """Skor değerine göre Türkçe seviye etiketi ve renk kodu döndürür."""
     if skor < 25.0:
@@ -29,7 +25,7 @@ def tereddut_seviyesi_belirle(skor: float) -> tuple[str, str]:
     return "Yüksek Tereddüt (Yoğun Titreme ve Duraksama İzleri)", "#DC2626"
 
 
-# [Ders 4 & Ders 8 - H2 Basınç/Kalınlık Isı Haritası]: Yerel kalınlık, koyuluk ve titreme alanını JET/HOT renkle boyar.
+# [Ders 4 & Ders 8 - Basınç/Tereddüt Isı Haritası]: Yerel kalınlık, koyuluk ve titreme alanını JET/HOT renkle boyar.
 def isi_haritasi_olustur(
     bgr: np.ndarray,
     temiz_maske: np.ndarray,
@@ -39,7 +35,7 @@ def isi_haritasi_olustur(
     renk_haritasi_turu: str = "JET",
     opaklik: float = 0.80,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Piksel bazlı mürekkep kalınlığı/basınç ısı haritasını renklendirir ve imza üzerine bindirir."""
+    """Piksel bazlı tereddüt haritasını renklendirir ve imza üzerine bindirir."""
     yukseklik, genislik = temiz_maske.shape[:2]
     on_plan_bool = temiz_maske > 0
 
@@ -123,7 +119,7 @@ def isi_haritasi_olustur(
     return yerel_isi_haritasi, salt_isi_bgr, bindirme_bgr
 
 
-# [Ön Tereddüt Puanı & H2 Isı Haritası]: H2 ısı haritasını üretir ve Hafta 3 kalibrasyonuna hazır ön skor hesaplar.
+# [Açıklanabilir 0-100 Tereddüt Puanı]: 4 faktörün ağırlıklı katkısıyla toplam skoru ve Türkçe yorumları üretir.
 def tereddut_skoru_hesapla(
     bgr: np.ndarray,
     temiz_maske: np.ndarray,
@@ -134,7 +130,7 @@ def tereddut_skoru_hesapla(
     renk_haritasi_turu: str = "JET",
     opaklik: float = 0.80,
 ) -> dict:
-    """Özniteliklerden ön 0-100 Tereddüt Skoru ve renkli basınç ısı haritası üretir."""
+    """Özniteliklerden 0-100 arası açıklanabilir Tereddüt Skoru ve ısı haritası üretir."""
     baslangic = time.perf_counter()
 
     # 1) Kalınlık değişkenliği alt skoru (0-1)
@@ -164,7 +160,6 @@ def tereddut_skoru_hesapla(
         "Mürekkep & Süreksizlik": round(s_murekkep * 100.0, 2),
     }
 
-    # TODO (Hafta 3): CEDAR ve mobil kamera test seti üzerinde ağırlıklar ve sınıflandırma eşiği kalibre edilecek.
     faktor_katkilari = {
         "Kalınlık Değişkenliği": round(0.25 * s_kalinlik * 100.0, 2),
         "Duraksama (Blob) Yoğunluğu": round(0.30 * s_blob * 100.0, 2),

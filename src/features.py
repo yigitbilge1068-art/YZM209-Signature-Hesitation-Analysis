@@ -97,6 +97,7 @@ def kenar_titremesi_hesapla(
     temiz_maske: np.ndarray,
     sinir_maskesi: np.ndarray,
     iskelet_piksel_sayisi: int,
+    kalinlik_ortalama: float = 8.0,
 ) -> dict:
     """Sobel gradyan yön sapması, Canny kenar artışı ve sınır pürüzlülüğünden titreme indeksi üretir."""
     lum_f = gurultusuz_l.astype(np.float64)
@@ -107,8 +108,9 @@ def kenar_titremesi_hesapla(
     sobel_buyukluk = np.sqrt(gx ** 2 + gy ** 2)
     sobel_yon = np.arctan2(gy, gx)
 
-    # [Ders 8 - Gauss Yumuşatması ile Referans Çizgi]: El titremesi olmayan yumuşatılmış referans oluşturur.
-    yumusak_l = cv2.GaussianBlur(gurultusuz_l, (9, 9), 0)
+    # [Ders 8 - Çizgi Kalınlığına Uygun Gauss Yumuşatması]: İnce (<=6.5 px) çizgilerde 5x5, kalınlarda 7x7 kullanır.
+    yumusatma_boyutu = 5 if kalinlik_ortalama < 6.5 else 7
+    yumusak_l = cv2.GaussianBlur(gurultusuz_l, (yumusatma_boyutu, yumusatma_boyutu), 0)
     gx_y = cv2.Sobel(yumusak_l.astype(np.float64), cv2.CV_64F, 1, 0, ksize=3)
     gy_y = cv2.Sobel(yumusak_l.astype(np.float64), cv2.CV_64F, 0, 1, ksize=3)
     sobel_yon_yumusak = np.arctan2(gy_y, gx_y)
@@ -148,7 +150,7 @@ def kenar_titremesi_hesapla(
     # [Ders 11 - Morfolojik Sınır Pürüzlülüğü]: Ham maske sınırı ile yumuşatılmış maske sınırı arasındaki fark.
     ham_sinir_uzunluk = int(np.count_nonzero(sinir_maskesi))
     if ham_sinir_uzunluk > 0:
-        maske_yumusak = cv2.GaussianBlur(temiz_maske, (9, 9), 0)
+        maske_yumusak = cv2.GaussianBlur(temiz_maske, (yumusatma_boyutu, yumusatma_boyutu), 0)
         _, yumusak_ikili = cv2.threshold(maske_yumusak, 127, 255, cv2.THRESH_BINARY)
         yumusak_asinma = cv2.erode(yumusak_ikili, np.ones((3, 3), dtype=np.uint8))
         yumusak_sinir = cv2.subtract(yumusak_ikili, yumusak_asinma)
@@ -160,9 +162,9 @@ def kenar_titremesi_hesapla(
         sinir_puruzlulugu = 0.0
 
     # Üç basit ölçüyü 0-1 aralığına çekip ağırlıklı toplayarak Kenar Titreme İndeksi oluştur
-    bilesen_yon = float(np.clip((yon_salinimi - 0.055) / 0.075, 0.0, 1.0))
-    bilesen_canny = float(np.clip((canny_fazlalik - 0.008) / 0.030, 0.0, 1.0))
-    bilesen_sinir = float(np.clip((sinir_puruzlulugu - 0.007) / 0.022, 0.0, 1.0))
+    bilesen_yon = float(np.clip((yon_salinimi - 0.048) / 0.045, 0.0, 1.0))
+    bilesen_canny = float(np.clip((canny_fazlalik - 0.004) / 0.025, 0.0, 1.0))
+    bilesen_sinir = float(np.clip((sinir_puruzlulugu - 0.005) / 0.015, 0.0, 1.0))
 
     titreme_indeksi = float(
         np.clip(0.50 * bilesen_yon + 0.25 * bilesen_canny + 0.25 * bilesen_sinir, 0.0, 1.0)
@@ -236,6 +238,7 @@ def oznitelik_cikar(
         temiz_maske=temiz_maske,
         sinir_maskesi=sinir_maskesi,
         iskelet_piksel_sayisi=iskelet_px,
+        kalinlik_ortalama=kal_ort,
     )
 
     sure_ms = (time.perf_counter() - baslangic) * 1000.0

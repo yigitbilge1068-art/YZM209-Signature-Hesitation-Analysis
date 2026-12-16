@@ -1,17 +1,29 @@
 # İmza Görüntülerinde Adaptif Eşikleme ve Morfolojik İnceltme ile Mürekkep Kalınlığı ve Tereddüt Analiz Sistemi
 
-**YZM209 – Sayısal Görüntü İşleme Bireysel Projesi (2. Hafta Sürümü)**
+**YZM209 – Sayısal Görüntü İşleme Bireysel Projesi (Final Sürüm — %100 Tamamlandı)**  
+**Öğrenci:** `251478059` – Yiğit Bilge
 
-Bu proje, el yazısı imza görüntülerinde yalnızca klasik sayısal görüntü işleme yöntemlerini (`OpenCV`, `NumPy`, `SciPy`, `scikit-image`, `Matplotlib`, `Streamlit`) kullanarak ön işleme, gölgeye dayanıklı adaptif eşikleme, morfolojik inceltme, Öklid uzaklık tabanlı kalınlık/blob/titreme analizi ve basınç ısı haritası üretimi gerçekleştirmektedir.
+Bu proje, el yazısı imza görüntülerindeki **mürekkep kalınlığı değişimlerini**, **kalem duraksama (blob) noktalarını** ve **yüksek frekanslı el titremesini** yalnızca ders kapsamında işlenen klasik sayısal görüntü işleme yöntemleriyle (`OpenCV`, `NumPy`, `SciPy`, `scikit-image`, `Matplotlib`, `Streamlit`) analiz ederek açıklanabilir bir **0–100 Tereddüt Skoru** ve renkli **Basınç/Tereddüt Isı Haritası** üretir.
+
+> **Kütüphane ve Mimari İlkesi:** Derin öğrenme, yapay sinir ağı veya GPU bağımlılığı **yoktur**. Yalnızca ders slaytlarında (**Ders 2 – Ders 11**) yer alan klasik sayısal görüntü işleme teknikleri kullanılmıştır.
 
 ---
 
-## Proje İlerleme Durumu — Genel İlerleme: %60 (2. Hafta)
+## Proje İlerleme Durumu — Genel İlerleme: %100 (Tamamlandı)
 
-- [x] **H1 (%95):** Düzensiz aydınlatmalı ve gölgeli imza görüntülerinde arka plan temizleme ve ön işleme hattının kurulması. (Sentetik gölgeli ve sıcak-ışık mobil benzetimli testlerde `< 15 ms` ön işleme süresi ve Global Otsu'ya göre `%97+` arka plan FP azalması doğrulandı; gerçek CEDAR/mobil kamera test seti doğrulaması 3. haftada birleştirilecek.)
-- [x] **H2 (%85):** Morfolojik inceltme, uzaklık dönüşümü ve yoğunluk analizi ile mürekkep kalınlığı/basınç ısı haritası üretilmesi. (`src/morphology.py`, `src/features.py` ve `src/scoring.py` modüllerinde `MORPH_OPEN`/`CLOSE`, `binary_fill_holes`, `beta(A)` sınır çıkarımı, 1-px `thin`/`skeletonize` [%0.00 kopukluk], `EDT` kalınlık profili, blob tespiti, Sobel/Canny titreme indeksi ve `COLORMAP_JET`/`HOT` basınç ısı haritası tamamlandı.)
-- [ ] **H3 (%25):** Açık kaynaklı CEDAR veri kümesi ve gerçek ortam (mobil kamera) test seti üzerinde akıcı/tereddütlü sınıflandırma başarımının değerlendirilmesi. (`src/scoring.py` ön puanlama mantığı eklendi; CEDAR ve gerçek mobil kamera test seti üzerinde Doğruluk/F1/ROC değerlendirmesi 3. haftada yapılacak.)
-- [ ] **H4 (%35):** Etkileşimli kullanıcı arayüzünün (Streamlit) geliştirilmesi, deneysel karşılaştırmaların ve final raporunun tamamlanması. (Streamlit arayüzünde Morfoloji, 1-px İskelet, EDT, Sobel/Canny ve Basınç Isı Haritası sekmeleri aktif hale getirildi; deneysel kıyaslama tabloları ve final raporu 4. haftada tamamlanacak.)
+- [x] **H1 (%100):** Düzensiz aydınlatmalı ve gölgeli imza görüntülerinde arka plan temizleme ve ön işleme hattının kurulması. (`CIELAB L*`, doğrusal kontrast germe, `255 - L*` negatif, `medianBlur`, `GaussianBlur`, `MORPH_BLACKHAT` ve `ADAPTIVE_THRESH_GAUSSIAN_C` ile gölgeli testlerde `~6 ms` ön işleme ve Global Otsu'ya göre **`%97.67`** arka plan FP azalması; CEDAR 2.200 imzada **`4.76 ms`** ortalama ön işleme doğrulanmıştır.)
+- [x] **H2 (%100):** Morfolojik inceltme, uzaklık dönüşümü ve yoğunluk analizi ile mürekkep kalınlığı/basınç ısı haritası üretilmesi. (`MORPH_OPEN`/`CLOSE`, küçük `binary_fill_holes`, $\beta(A) = A - (A \ominus B)$ sınır çıkarımı, 1-px `thin`/`skeletonize`, `distance_transform_edt`, kavşak korumalı blob tespiti, Sobel/Canny kenar titreme indeksi ve `COLORMAP_JET`/`HOT` basınç ısı haritası tamamlandı; CEDAR 2.200 imzada `%100.00` 1-px uyum ve `%0.0019` kopukluk elde edildi.)
+- [x] **H3 (%100):** Açık kaynaklı CEDAR veri kümesi ve mobil kamera benzetimli test seti üzerinde akıcı/tereddütlü sınıflandırma başarımının değerlendirilmesi. (80 örnekli Akıcı/Tereddütlü + Mobil Kamera Benzetimi setinde **`%100.00` Doğruluk / F1** ve `123.61 ms` ortalama toplam süre; 55 yazarlı / 2.200 imzalı gerçek **CEDAR** veri kümesinde `75.77 ms` ortalama analiz süresi ve yazar-bağımlı klasik DIP doğrulamada **`%84.72` Doğruluk / `%84.57` F1** ölçüldü.)
+- [x] **H4 (%100):** Etkileşimli kullanıcı arayüzünün (Streamlit) geliştirilmesi, deneysel karşılaştırmaların ve final dokümantasyonun tamamlanması. (5 sekmeli `app.py`, mobil kamera benzetim seçeneği, canlı H3 test ekranı, `ARCHITECTURE.md`, `KOD_ACIKLAMASI.md` ve `evaluate_h3.py` tamamlandı.)
+
+---
+
+## Deneysel Sonuç Özeti
+
+| Değerlendirme Seti | Kapsam | Ön İşleme | Toplam Süre | İskelet (1-px / Kopukluk) | Başarım |
+|---|---|---|---|---|---|
+| **Akıcı/Tereddütlü + Mobil Benzetim** | 80 örnek (40 akıcı, 40 tereddütlü) | `6.17 ms` | `123.61 ms` | `%100.0` / `%0.0000` | Doğruluk **`%100.00`**, F1 **`%100.00`**, Gölge FP Azalma **`%97.67`** |
+| **Açık Kaynaklı CEDAR Veri Kümesi** | 55 yazar, 2.200 gerçek PNG (880 org + 880 sahte test) | `4.76 ms` | `75.77 ms` | `%100.0` / `%0.0019` | Yazar-bağımlı klasik ayrım: Doğruluk **`%84.72`**, F1 **`%84.57`** |
 
 ---
 
@@ -19,21 +31,24 @@ Bu proje, el yazısı imza görüntülerinde yalnızca klasik sayısal görünt�
 
 ```text
 YZM209_Imza_Analiz/
-├── README.md
-├── requirements.txt
-├── app.py                  # Streamlit arayüzü (2. Hafta: H1 + H2 sekmeleri aktif)
+├── ARCHITECTURE.md         # Sistem mimarisi ve ders slaytı akışı
+├── KOD_ACIKLAMASI.md       # Sözlü savunma çalışma rehberi ve 10 soru-cevap
+├── README.md               # Kurulum, kullanım ve H1–H4 doğrulama özeti
+├── requirements.txt        # Klasik DIP ve Streamlit bağımlılıkları
+├── app.py                  # 5 sekmeli etkileşimli Streamlit arayüzü
+├── evaluate_h3.py          # H3 sınıflandırma ve CEDAR kıyaslama betiği
 ├── src/
 │   ├── __init__.py
 │   ├── preprocessing.py    # H1: CIELAB L*, kontrast germe, medyan/Gauss, Black-Hat
 │   ├── thresholding.py     # H1: Global Otsu vs Adaptif Gauss eşikleme
 │   ├── morphology.py       # H2: Açma/kapama, delik doldurma, beta(A), thin/skeletonize, EDT
 │   ├── features.py         # H2: Kalınlık varyansı, yoğunluk, blob, Sobel/Canny titreme
-│   ├── scoring.py          # H2/H3: COLORMAP_JET/HOT basınç ısı haritası ve ön skor
-│   ├── pipeline.py         # 2. Hafta tam analiz akışı ve süre ölçümü
+│   ├── scoring.py          # H3: 0–100 Tereddüt Skoru ve COLORMAP_JET/HOT ısı haritası
+│   ├── pipeline.py         # Ana analiz akışı, süre ölçümü ve H1–H3 denetimi
 │   └── samples.py          # Sentetik akıcı/tereddütlü ve gölgeli imza üreticisi
 └── tests/
     ├── __init__.py
-    └── test_pipeline.py    # H1 + H2 doğrulama ve süre testleri
+    └── test_pipeline.py    # H1–H3 birim/entegrasyon testleri (6 test)
 ```
 
 ---
@@ -46,10 +61,20 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 2. Hafta (H1 + H2) Testlerini Çalıştırma
+### Birim Testlerini Çalıştırma
 
 ```powershell
 python tests/test_pipeline.py
+# veya
+pytest -v
+```
+
+### H3 Değerlendirme ve CEDAR Kıyaslamasını Çalıştırma
+
+```powershell
+python evaluate_h3.py
+# Yerel CEDAR klasörü (full_org, full_forg) mevcutsa:
+python evaluate_h3.py --cedar-dir "YOL\cedar" --maks-yazar 55
 ```
 
 ### Streamlit Arayüzünü Başlatma
@@ -57,3 +82,5 @@ python tests/test_pipeline.py
 ```powershell
 streamlit run app.py
 ```
+
+Ayrıntılı satır ve slayt açıklamaları ile sözlü savunma soru-cevapları için [KOD_ACIKLAMASI.md](KOD_ACIKLAMASI.md) dosyasına bakabilirsiniz.

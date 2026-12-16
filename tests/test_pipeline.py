@@ -1,9 +1,13 @@
 """
-2. Hafta Doğrulama ve Performans Test Betiği (`tests/test_pipeline.py`).
+2. ve Final Sürüm Doğrulama ve Performans Test Betiği (`tests/test_pipeline.py`).
 
-H1 (ön işleme + adaptif eşikleme) ve H2 (morfoloji, 1-px iskelet, EDT kalınlık,
-yoğunluk, duraksama blob tespiti, Sobel/Canny titreme indeksi ve basınç ısı
-haritası) hedeflerini sentetik ve sıcak-kağıt mobil-ışık benzetimli örneklerle doğrular.
+Tüm klasik DIP modüllerini ve H1–H3 hedeflerini doğrular:
+- H1: Gri/BGR/BGRA/2400x1200 formatları, < 150 ms ön işleme, gölgeli ve
+  mobil-ışık benzetimli zeminde >= %30 arka plan FP azalması
+- H2: beta(A) sınır çıkarımı, %100 1-px kalınlık, < %2 kopukluk oranı,
+  akıcı vs tereddütlü kalınlık CV, blob ve Sobel/Canny titreme ayrımı
+- H3: < 1 sn toplam analiz süresi, 0–100 Tereddüt Skoru, JET/HOT ısı haritası
+  ve 80 örnekli Akıcı/Tereddütlü + Mobil Kamera sınıflandırma doğrulaması
 """
 
 from pathlib import Path
@@ -18,14 +22,15 @@ PROJE_KOKU = Path(__file__).resolve().parent.parent
 if str(PROJE_KOKU) not in sys.path:
     sys.path.insert(0, str(PROJE_KOKU))
 
+from evaluate_h3 import akici_tereddutlu_degerlendir, mobil_kamera_benzetimi
 from src.morphology import morfolojik_analiz_yap
 from src.pipeline import imza_analiz_et
 from src.preprocessing import on_isleme_uygula
 from src.samples import akici_imza_uret, tereddutlu_imza_uret
 
 
-class TestHafta2ImzaAnalizi(unittest.TestCase):
-    """2. Hafta (H1 + H2) klasik görüntü işleme testleri."""
+class TestImzaAnalizSistemi(unittest.TestCase):
+    """Klasik sayısal görüntü işleme modüllerinin ve H1–H3 hedeflerinin tam testleri."""
 
     # [Test 1 - H1 Formatlar ve Süre]: Gri, BGR, saydam BGRA ve 2400x1200 görüntülerde < 150 ms.
     def test_on_isleme_formatlari_ve_h1_suresi(self) -> None:
@@ -43,6 +48,11 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
         sonuc_bgra = on_isleme_uygula(bgra)
         self.assertGreater(float(np.mean(sonuc_bgra["gurultusuz_l"])), 200.0)
 
+        # Gri ve BGRA girdilerinde mobil kamera benzetimi güvenliği
+        gri_girdi = cv2.cvtColor(akici_bgr, cv2.COLOR_BGR2GRAY)
+        self.assertEqual(mobil_kamera_benzetimi(gri_girdi).shape[2], 3)
+        self.assertEqual(mobil_kamera_benzetimi(bgra).shape[2], 3)
+
         # Büyük fotoğraf boyutu (2400x1200) -> otomatik ölçekleme ile H1 < 150 ms
         buyuk_img, _ = akici_imza_uret(genislik=2400, yukseklik=1200)
         sonuc_buyuk = on_isleme_uygula(buyuk_img)
@@ -57,9 +67,8 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
             gurultu_seviyesi=0.8,
             tohum=77,
         )
-        # Sıcak oda ışığı (hafif sarı-turuncu renk kayması) ve kamera odak yumuşaması benzetimi
         mobil_benzeri = golgeli_bgr.astype(np.float32)
-        mobil_benzeri[:, :, 0] *= 0.86  # Mavi kanal biraz zayıf (sıcak ışık)
+        mobil_benzeri[:, :, 0] *= 0.86
         mobil_benzeri[:, :, 2] = np.clip(mobil_benzeri[:, :, 2] * 1.03, 0, 255)
         mobil_benzeri_u8 = cv2.GaussianBlur(mobil_benzeri.astype(np.uint8), (3, 3), 0)
 
@@ -88,8 +97,8 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
                 self.assertLess(morf["kopukluk_yuzde"], 2.0)
                 self.assertTrue(sonuc["hedefler"]["h2_iskelet_uygun"])
 
-    # [Test 4 - H2 Öznitelik Ayrımı & Isı Haritası]: Akıcı vs tereddütlü farkı ve < 1 sn toplam süre.
-    def test_h2_akici_vs_tereddutlu_oznitelikler_ve_isi_haritasi(self) -> None:
+    # [Test 4 - H2 & H3 Öznitelik Ayrımı ve Süre]: Akıcı vs tereddütlü farkı ve < 1 sn toplam süre.
+    def test_h2_h3_akici_vs_tereddutlu_ayrimi_ve_sure(self) -> None:
         akici_bgr, akici_fg = akici_imza_uret(
             genislik=900, yukseklik=320, duzensiz_aydinlatma=True, gurultu_seviyesi=0.7, tohum=11
         )
@@ -100,8 +109,8 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
         sonuc_akici = imza_analiz_et(akici_bgr, referans_arka_plan=(akici_fg == 0))
         sonuc_tereddut = imza_analiz_et(tereddutlu_bgr, referans_arka_plan=(tereddutlu_fg == 0))
 
-        self.assertLess(sonuc_akici["sureler"]["toplam_sn"], 1.0)
-        self.assertLess(sonuc_tereddut["sureler"]["toplam_sn"], 1.0)
+        self.assertTrue(sonuc_akici["hedefler"]["h3_toplam_sure_uygun"])
+        self.assertTrue(sonuc_tereddut["hedefler"]["h3_toplam_sure_uygun"])
 
         ozn_a = sonuc_akici["oznitelikler"]
         ozn_t = sonuc_tereddut["oznitelikler"]
@@ -110,17 +119,26 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
         self.assertGreaterEqual(ozn_t["blob_sayisi"], 3)
         self.assertGreater(ozn_t["blob_sayisi"], ozn_a["blob_sayisi"])
 
-        # Basınç ısı haritası (H2) ve ön skor aralığı
+        s_a = sonuc_akici["skorlama"]["tereddut_skoru"]
+        s_t = sonuc_tereddut["skorlama"]["tereddut_skoru"]
+        self.assertGreaterEqual(s_a, 0.0)
+        self.assertLessEqual(s_t, 100.0)
+        self.assertGreater(s_t - s_a, 20.0)
         self.assertEqual(
             sonuc_tereddut["skorlama"]["bindirme_bgr"].shape,
             sonuc_tereddut["on_isleme"]["bgr"].shape,
         )
-        self.assertGreater(
-            sonuc_tereddut["skorlama"]["tereddut_skoru"] - sonuc_akici["skorlama"]["tereddut_skoru"],
-            20.0,
-        )
 
-    # [Test 5 - Boş Görüntü Güvenliği]: Boş beyaz kağıtta sıfıra bölme olmadan çalışır.
+    # [Test 5 - H3 Sınıflandırma Başarımı]: 80 örnekli temiz/gölgeli/mobil-kamera setinde >= %90 doğruluk.
+    def test_h3_siniflandirma_basarimi_ve_mobil_benzetim(self) -> None:
+        rapor = akici_tereddutlu_degerlendir(skor_esigi=35.0)
+        self.assertGreaterEqual(rapor["dogruluk_yuzde"], 90.0)
+        self.assertGreaterEqual(rapor["f1_yuzde"], 90.0)
+        self.assertLess(rapor["ort_on_isleme_ms"], 150.0)
+        self.assertLess(rapor["ort_toplam_ms"], 1000.0)
+        self.assertLess(rapor["ort_kopukluk_yuzde"], 2.0)
+
+    # [Test 6 - Boş Görüntü Güvenliği]: Boş beyaz kağıtta sıfıra bölme olmadan çalışır.
     def test_bos_goruntu_guvenli_cikti(self) -> None:
         bos_beyaz = np.full((200, 500, 3), 245, dtype=np.uint8)
         morf_bos = morfolojik_analiz_yap(np.zeros((200, 500), dtype=np.uint8))
@@ -132,11 +150,11 @@ class TestHafta2ImzaAnalizi(unittest.TestCase):
         self.assertLess(sonuc_bos["sureler"]["toplam_sn"], 1.0)
 
 
-# [Konsol Raporu]: 2. hafta H1 + H2 doğrulama metriklerini ekrana yazdırır.
-def hafta2_konsol_raporu() -> None:
-    """Sentetik akıcı ve tereddütlü senaryoların 2. hafta H1+H2 doğrulama raporunu yazdırır."""
+# [Konsol Raporu]: H1-H3 tüm performans ve doğrulama metriklerini ekrana yazdırır.
+def konsol_dogrulama_raporu() -> None:
+    """Sentetik akıcı/tereddütlü ve sınıflandırma doğrulama raporunu konsola yazdırır."""
     print("\n" + "=" * 74)
-    print("YZM209 IMZA ANALIZ SISTEMI - 2. HAFTA (H1 + H2) DOGRULAMA RAPORU")
+    print("YZM209 IMZA TEREDDUT ANALIZ SISTEMI - FINAL (H1-H4) DOGRULAMA RAPORU")
     print("=" * 74)
 
     senaryolar = [
@@ -177,19 +195,27 @@ def hafta2_konsol_raporu() -> None:
             f"Titreme={ozn['kenar_titreme_indeksi']:.3f}"
         )
         print(
-            f"  Toplam Analiz Suresi  : {sure['toplam_ms']:6.2f} ms ({sure['toplam_sn']:.4f} sn) "
+            f"  H3 Toplam Analiz      : {sure['toplam_ms']:6.2f} ms ({sure['toplam_sn']:.4f} sn) "
             f"(Hedef < 1 sn -> {'OK' if hedef['h3_toplam_sure_uygun'] else 'FAIL'})"
         )
         print(
-            f"  On Tereddut Skoru     : {skor['tereddut_skoru']:5.2f} / 100 "
+            f"  H3 Tereddut Skoru     : {skor['tereddut_skoru']:5.2f} / 100 "
             f"[{skor['seviye_etiketi']}]"
         )
+
+    sinif = akici_tereddutlu_degerlendir(skor_esigi=35.0)
+    print(
+        f"\n[H3 80-Ornekli Akici/Tereddutlu + Mobil Kamera Benzetimi Seti]\n"
+        f"  Dogruluk=%{sinif['dogruluk_yuzde']:.2f} | Kesinlik=%{sinif['kesinlik_yuzde']:.2f} | "
+        f"Duyarlilik=%{sinif['duyarlilik_yuzde']:.2f} | F1=%{sinif['f1_yuzde']:.2f} | "
+        f"Ort. Toplam={sinif['ort_toplam_ms']:.2f} ms"
+    )
     print("\n" + "=" * 74 + "\n")
 
 
 if __name__ == "__main__":
-    paket = unittest.defaultTestLoader.loadTestsFromTestCase(TestHafta2ImzaAnalizi)
+    paket = unittest.defaultTestLoader.loadTestsFromTestCase(TestImzaAnalizSistemi)
     calistirici = unittest.TextTestRunner(verbosity=2)
     sonuc = calistirici.run(paket)
-    hafta2_konsol_raporu()
+    konsol_dogrulama_raporu()
     sys.exit(0 if sonuc.wasSuccessful() else 1)

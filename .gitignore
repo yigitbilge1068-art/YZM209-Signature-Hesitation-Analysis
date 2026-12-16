@@ -13,6 +13,7 @@ env/
 .vscode/
 .idea/
 
-# Geçici arşiv ve kontrol çıktıları
+# Geçici arşiv, veri ve kontrol çıktıları
+data/
 *.rar
 kod_kontrol.txt
