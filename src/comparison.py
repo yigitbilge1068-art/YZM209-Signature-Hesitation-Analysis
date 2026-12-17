@@ -1,9 +1,11 @@
 """
-Klasik İmza Karşılaştırma ve Doğrulama Modülü (`src/comparison.py` — v4.0).
+Klasik İmza Karşılaştırma ve Doğrulama Modülü (`src/comparison.py` — v4.5).
 
 Yalnızca Ders 2–11 klasik sayısal görüntü işleme yöntemleriyle:
-- Masa/kitap kapağı üzerindeki beyaz kağıdı 360px hızlı ön-tarama ile (~30 ms)
-  tespit edip orijinal çözünürlükten düzgünce kırpar (Ders 4, 9, 11 + EDT).
+- Masa/kitap kapağı üzerindeki beyaz kağıdı hızlı ön-tarama ile tespit edip
+  orijinal yüksek çözünürlükten düzgünce kırpar (Ders 4, 9, 11 + EDT).
+- Düzensiz oda ışığı / telefon gölgesini Ders 11 morfolojik arka plan tahminiyle
+  (kapama tabanlı aydınlatma normalizasyonu) dengeler.
 - Kamera uzaklığından ve küçük el kaymalarından bağımsız olarak:
   * Ders 9 Bölgesel Sobel Yön Izgarası (4×6 bölge × 8 yön),
   * Ders 11 & SciPy EDT Uzamsal Basış Noktası Haritası (4×6 kalınlık × koyuluk haritası),
@@ -21,17 +23,17 @@ from scipy.ndimage import binary_fill_holes, distance_transform_edt
 from src.pipeline import imza_analiz_et
 from src.preprocessing import goruntu_hazirla
 
-PROFIL_SURUM = "v4.0"
+PROFIL_SURUM = "v4.5"
 
 
-# [Ders 4, 9 & 11 - Hızlı Beyaz Kağıt Ayıklama]: 360px kopyada kağıdı ~30 ms'de bulup büyük görüntüden kırpar.
+# [Ders 4, 9 & 11 - Tam Kalite Beyaz Kağıt Ayıklama]: 400px kopyada kağıdı bulup 1400px orijinalden kırpar.
 def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
-    """Renkli/karmaşık arka plandaki beyaz kağıt veya not kağıdını hızlıca tespit edip kırpar."""
-    bgr, _ = goruntu_hazirla(goruntu_bgr, maks_boyut=1200)
+    """Renkli/karmaşık arka plandaki beyaz kağıt veya not kağıdını tespit edip tam kalitede kırpar."""
+    bgr, _ = goruntu_hazirla(goruntu_bgr, maks_boyut=1400)
     h, w = bgr.shape[:2]
 
     en_uzun = max(h, w)
-    olcek = min(1.0, 360.0 / float(en_uzun))
+    olcek = min(1.0, 400.0 / float(en_uzun))
     if olcek < 0.99:
         kucuk = cv2.resize(
             bgr,
@@ -47,9 +49,20 @@ def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
     l_ch = lab[:, :, 0]
     s_ch = hsv[:, :, 1]
 
-    beyaz_oran = float(np.mean((l_ch >= 175) & (s_ch <= 40)))
-    koyu_renkli_oran = float(np.mean((l_ch < 110) | (s_ch > 65)))
-    if beyaz_oran > 0.78 and koyu_renkli_oran < 0.12:
+    # Görüntünün tamamı zaten tek parça beyaz/hafif gölgeli kağıtsa kırpma yapma
+    # (dış kenar çerçevesinde renkli/koyu masa-kitap kapağı yoksa gölgeli kağıdı bölme)
+    kenar_kalin = max(4, min(kh, kw) // 16)
+    kenar_mask = np.zeros((kh, kw), dtype=bool)
+    kenar_mask[:kenar_kalin, :] = True
+    kenar_mask[-kenar_kalin:, :] = True
+    kenar_mask[:, :kenar_kalin] = True
+    kenar_mask[:, -kenar_kalin:] = True
+
+    kagit_genel = float(np.mean((l_ch >= 100) & (s_ch <= 58)))
+    kagit_kenar = float(np.mean((l_ch[kenar_mask] >= 100) & (s_ch[kenar_mask] <= 58)))
+    renkli_oran = float(np.mean(s_ch > 65))
+    koyu_kenar = float(np.mean(l_ch[kenar_mask] < 95))
+    if kagit_genel > 0.84 and kagit_kenar > 0.84 and renkli_oran < 0.12 and koyu_kenar < 0.12:
         return bgr, False
 
     l_yum = cv2.GaussianBlur(l_ch, (3, 3), 0)
@@ -57,8 +70,8 @@ def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
     gy = cv2.Sobel(l_yum.astype(np.float32), cv2.CV_32F, 0, 1, ksize=3)
     grad = np.sqrt(gx ** 2 + gy ** 2)
 
-    l_esik = max(160.0, float(np.percentile(l_ch, 55)))
-    saf_kagit = np.where((l_ch >= l_esik) & (s_ch <= 40) & (grad < 48.0), np.uint8(255), np.uint8(0))
+    l_esik = max(155.0, float(np.percentile(l_ch, 55)))
+    saf_kagit = np.where((l_ch >= l_esik) & (s_ch <= 44) & (grad < 48.0), np.uint8(255), np.uint8(0))
 
     k_ac = max(3, int(round(min(kh, kw) * 0.015)))
     if k_ac % 2 == 0:
@@ -151,8 +164,8 @@ def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
 
     ky, kg = kirpilmis.shape[:2]
     en_uz = max(ky, kg)
-    if en_uz < 600:
-        buyut = 600.0 / float(en_uz)
+    if en_uz < 680:
+        buyut = 680.0 / float(en_uz)
         kirpilmis = cv2.resize(
             kirpilmis,
             (int(round(kg * buyut)), int(round(ky * buyut))),
@@ -160,6 +173,35 @@ def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
         )
 
     return kirpilmis, True
+
+
+# [Ders 4, 8 & 11 - Düzensiz Işık / Gölge Dengeleme]: Telefon/lamba gölgesini kontrastı bozmadan dengeler.
+def aydinlatma_dengele(goruntu_bgr: np.ndarray) -> np.ndarray:
+    """CIELAB L* kanalında geniş ölçekli morfolojik kapama ile zemin ışığını tahmin edip gölgeyi toplamsal olarak dengeler."""
+    bgr, _ = goruntu_hazirla(goruntu_bgr, maks_boyut=1400)
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
+    l_ch = lab[:, :, 0]
+    h, w = l_ch.shape[:2]
+
+    # 1/4 ölçekte geniş elips kapama (Ders 11) + Gauss yumuşatma (Ders 8):
+    # koyu kalem çizgilerini silip yalnızca kağıttaki büyük ölçekli ışık/gölge eğimini çıkarır
+    kh, kw = max(32, h // 4), max(32, w // 4)
+    kucuk_l = cv2.resize(l_ch, (kw, kh), interpolation=cv2.INTER_AREA)
+    cekirdek = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))
+    zemin_k = cv2.morphologyEx(kucuk_l, cv2.MORPH_CLOSE, cekirdek)
+    zemin_k = cv2.GaussianBlur(zemin_k, (21, 21), 0)
+    zemin_f = cv2.resize(zemin_k, (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+
+    # Zemin aydınlığı zaten homojense (taranmış belge / CEDAR / temiz kağıt) dokunma
+    golge_farki = float(np.percentile(zemin_f, 95) - np.percentile(zemin_f, 5))
+    if golge_farki < 22.0:
+        return bgr
+
+    # Toplamsal zemin düzeltmesi: kağıt gölgesini aydınlatırken mürekkep kontrastını ve gürültü seviyesini bozmaz
+    hedef_l = float(np.percentile(zemin_f, 90))
+    duz_l = np.clip(l_ch.astype(np.float32) + 0.65 * (hedef_l - zemin_f), 0, 255).astype(np.uint8)
+    lab[:, :, 0] = duz_l
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
 # [Ders 11 - Çerçeve Kenarı ve Uzak Leke Temizliği]: Kenar şeritlerini ve uzak küçük benekleri ayıklar.
@@ -361,7 +403,7 @@ def sekil_ozellikleri_cikar(
     }
 
 
-# [Klasik İmza Profili]: Hızlı kağıt ayıklama + tam H1–H3 analizi + v4 karşılaştırma profili.
+# [Klasik İmza Profili - Tam Kalite]: Kağıt ayıklama + ışık/gölge dengeleme + 1400px H1–H3 analizi.
 def imza_profili_cikar(
     goruntu_bgr: np.ndarray,
     blok_boyutu: int = 51,
@@ -369,16 +411,20 @@ def imza_profili_cikar(
     inceltme_yontemi: str = "thin",
     renk_haritasi_turu: str = "JET",
     otomatik_kagit_kirp: bool = True,
+    isik_dengeleme: bool = True,
 ) -> dict:
-    """Gerekirse beyaz kağıdı hızlıca ayıklayıp H1–H3 analizini ve v4 karşılaştırma profilini döndürür."""
+    """Kaliteden ödün vermeden kağıt ayıklama, ışık dengeleme ve tam H1–H3 imza profili çıkarır."""
     kagit_kirpildi = False
     islenen_bgr = goruntu_bgr
     if otomatik_kagit_kirp:
         islenen_bgr, kagit_kirpildi = beyaz_kagit_bolgesi_bul(goruntu_bgr)
 
+    if isik_dengeleme:
+        islenen_bgr = aydinlatma_dengele(islenen_bgr)
+
     analiz = imza_analiz_et(
         goruntu_bgr=islenen_bgr,
-        maks_boyut=1000,
+        maks_boyut=1400,
         blok_boyutu=blok_boyutu,
         c_sabiti=c_sabiti,
         inceltme_yontemi=inceltme_yontemi,
@@ -456,33 +502,28 @@ def _kaymali_harita_benzerligi(ref_harita: np.ndarray, test_harita: np.ndarray) 
 
 def _sekil_cift_benzerligi(ref_sekil: dict, test_sekil: dict) -> tuple[float, float, float]:
     """Bölgesel Sobel, basış noktası haritası, kapalı halka konumu, zarf ve 8×16 haritayı hesaplar."""
-    # 1) Bölgesel Sobel (4×6×8) — Gerçek ~0.87, Taklit ~0.72, Farklı ~0.45
     hog_cos = float(np.clip(np.dot(ref_sekil["bolgesel_sobel"], test_sekil["bolgesel_sobel"]), 0.0, 1.0))
     hog_sim = float(np.clip((hog_cos - 0.42) / 0.55, 0.0, 1.0))
 
-    # 2) Uzamsal Basış Noktası Haritası (4×6 EDT × Black-Hat) — Gerçek ~0.80, Taklit ~0.56, Farklı ~0.23
     basi_r = _pearson_benzerligi(ref_sekil["basi_harita"], test_sekil["basi_harita"])
     basi_sim = float(np.clip((basi_r - 0.25) / 0.72, 0.0, 1.0))
 
-    # 3) Kapalı Halka / Harf Gözü Konumu (8×12) — iki imzada da halka varsa konum benzerliğini ölç
     ref_h_norm = float(np.linalg.norm(ref_sekil["halka_grid"]))
     tst_h_norm = float(np.linalg.norm(test_sekil["halka_grid"]))
     if ref_h_norm > 0.1 and tst_h_norm > 0.1:
         halka_cos = float(np.clip(np.dot(ref_sekil["halka_grid"], test_sekil["halka_grid"]), 0.0, 1.0))
         halka_sim = float(np.clip(halka_cos / 0.80, 0.0, 1.0))
     elif ref_h_norm <= 0.1 and tst_h_norm <= 0.1:
-        halka_sim = 0.78  # İki imzada da kapalı halka yoksa nötr-uyumlu
+        halka_sim = 0.78
     else:
-        halka_sim = 0.20  # Birinde belirgin harf halkaları varken diğerinde hiç yok
+        halka_sim = 0.20
 
-    # 4) Üst/Alt Siluet Zarfı
     zarf_fark = float(
         0.5 * np.mean(np.abs(ref_sekil["ust_zarf"] - test_sekil["ust_zarf"]))
         + 0.5 * np.mean(np.abs(ref_sekil["alt_zarf"] - test_sekil["alt_zarf"]))
     )
     zarf_sim = float(np.clip(np.exp(-zarf_fark / 0.17), 0.0, 1.0))
 
-    # 5) Kayma-toleranslı 8×16 harita + en-boy oranı
     grid_sim = _kaymali_harita_benzerligi(ref_sekil["harita_8x16"], test_sekil["harita_8x16"])
     en_boy_fark = abs(ref_sekil["en_boy_log"] - test_sekil["en_boy_log"])
     en_boy_sim = float(np.exp(-en_boy_fark / 0.34))
@@ -502,7 +543,7 @@ def _sekil_cift_benzerligi(ref_sekil: dict, test_sekil: dict) -> tuple[float, fl
     )
 
 
-# [Klasik İmza Karşılaştırma - v4.0]: Çoklu referansa karşı basış haritası, halka, Sobel ve tereddüt kıyaslar.
+# [Klasik İmza Karşılaştırma - v4.5]: Çoklu referansa karşı basış haritası, halka, Sobel ve tereddüt kıyaslar.
 def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) -> dict:
     """Referans imzalarla test imzasının şekil, basış haritası, halka, yapı ve akıcılık uyumunu hesaplar."""
     baslangic = time.perf_counter()
@@ -537,7 +578,6 @@ def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) ->
 
     test_sekil = test_profili["sekil"]
 
-    # 1) Yerel Şekil + Basış Haritası + Halka Topolojisi Uyumu
     ort_sobel = np.mean([p["sekil"]["bolgesel_sobel"] for p in gecerli_refler], axis=0)
     sn = float(np.linalg.norm(ort_sobel))
     if sn > 1e-8:
@@ -602,7 +642,7 @@ def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) ->
     yapi_z = float(np.mean(np.abs(yapi_test - yapi_mu) / yapi_sd))
     yapisal_uyum = float(np.clip(100.0 * np.exp(-0.50 * yapi_z), 0.0, 100.0))
 
-    # 3) Baskı, Kalınlık & Mürekkep Yoğunluğu Uyumu (uzamsal basış noktası haritasıyla harmanlı)
+    # 3) Baskı, Kalınlık & Basış Noktası Profili Uyumu
     baski_ref = np.array(
         [
             [
@@ -653,7 +693,6 @@ def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) ->
     )
     akicilik_uyumu = float(np.clip(100.0 * np.exp(-0.82 * tereddut_ceza), 0.0, 100.0))
 
-    # Genel ağırlıklı uyum yüzdesi
     ham_uyum = (
         0.46 * sekil_uyumu
         + 0.22 * yapisal_uyum
@@ -661,25 +700,20 @@ def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) ->
         + 0.16 * akicilik_uyumu
     )
 
-    # Güvenlik kuralları:
-    # (a) Yerel şekil/basış düşükse tesadüfi akıcılıkla 'Uyuşuyor' çıkamaz
     if sekil_uyumu < 52.0:
         ham_uyum = min(ham_uyum, sekil_uyumu + 8.0)
-    # (b) Yapısal yoğunluk belirgin şekilde ayrışıyorsa (yakın aile taklidi vb.) üst sınırı kısıtla
     if yapisal_uyum < 58.0:
         ham_uyum = min(ham_uyum, 64.0)
-    # (c) Harf halka yerleşimi çok düşükse (farklı harf gözü yapısı) uyumu aşağı çek
-    if halka_uyumu < 32.0 and yapisal_uyum < 65.0:
+    if halka_uyumu < 32.0 and yapisal_uyum < 68.0:
         ham_uyum = min(ham_uyum, 56.0)
-    # (d) Belirgin tereddüt sıçraması varsa üst sınırı düşür
     if fazla_tereddut >= 20.0:
         ham_uyum = min(ham_uyum, 58.0)
 
     uyum_yuzdesi = round(float(np.clip(ham_uyum, 0.0, 100.0)), 1)
 
-    # 3 kademeli net Türkçe karar
-    uyusma_esigi = 73.0 if len(gecerli_refler) >= 2 else 70.0
-    risk_esigi = 56.0 if len(gecerli_refler) >= 2 else 53.0
+    # CEDAR 20 yazar + gerçek yüksek çözünürlüklü telefon fotoğrafı kalibrasyonu (76.0 / 74.5)
+    uyusma_esigi = 76.0 if len(gecerli_refler) >= 2 else 74.5
+    risk_esigi = 58.0 if len(gecerli_refler) >= 2 else 55.0
 
     if uyum_yuzdesi >= uyusma_esigi and fazla_tereddut < 18.0:
         karar_etiketi = "Uyuşuyor — Düşük Risk (Referans Profiliyle Tutarlı)"
@@ -694,7 +728,6 @@ def imzalari_karsilastir(referans_profilleri: list[dict], test_profili: dict) ->
         karar_kodu = "uyusmuyor"
         karar_rengi = "#DC2626"
 
-    # Sade Türkçe gerekçe maddeleri (v4)
     aciklamalar: list[str] = []
     if sekil_uyumu >= 68.0:
         aciklamalar.append(

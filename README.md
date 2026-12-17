@@ -32,7 +32,7 @@ Bu proje, el yazısı imza görüntülerindeki **mürekkep kalınlığı değiş
 ```text
 YZM209_Imza_Analiz/
 ├── ARCHITECTURE.md         # Sistem mimarisi ve ders slaytı akışı
-├── KOD_ACIKLAMASI.md       # Sözlü savunma çalışma rehberi ve 10 soru-cevap
+├── KOD_ACIKLAMASI.md       # Sözlü savunma çalışma rehberi ve 15 soru-cevap
 ├── README.md               # Kurulum, kullanım ve H1–H4 doğrulama özeti
 ├── requirements.txt        # Klasik DIP ve Streamlit bağımlılıkları
 ├── packages.txt            # Streamlit Community Cloud (Linux) OpenCV sistem kütüphaneleri
@@ -45,7 +45,7 @@ YZM209_Imza_Analiz/
 │   ├── morphology.py       # H2: Açma/kapama, delik doldurma, beta(A), thin/skeletonize, EDT
 │   ├── features.py         # H2: Kalınlık varyansı, yoğunluk, blob, Sobel/Canny titreme
 │   ├── scoring.py          # H3: 0–100 Tereddüt Skoru ve COLORMAP_JET/HOT ısı haritası
-│   ├── comparison.py       # Canlı Doğrulama: 4x8 grid, Sobel yön histogramı, Hu momentleri
+│   ├── comparison.py       # Canlı Doğrulama (v4.5): Kağıt ayıklama, ışık dengeleme, basış haritası, halka, Sobel
 │   ├── pipeline.py         # Ana analiz akışı, süre ölçümü ve H1–H3 denetimi
 │   └── samples.py          # Sentetik akıcı/tereddütlü ve gölgeli imza üreticisi
 └── tests/
