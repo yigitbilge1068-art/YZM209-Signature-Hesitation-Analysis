@@ -1,12 +1,11 @@
 """
 YZM209 - Sayısal Görüntü İşleme Bireysel Proje Arayüzü (`app.py`).
 
-Final Sürüm (H1–H4 + Canlı İmza Doğrulama):
-- Ana Ekran (`İmza Doğrulama`): Telefon ve sunum dostu sade akış
-  (Referans İmzaları Ekle → Test İmzasını Ekle → Sonuçlandır).
-- Teknik Analiz Modu (`Teknik Analiz & Ders Aşamaları`): Tüm H1–H4 ara adımları,
-  parametre ayarları, histogram, Otsu vs. Adaptif, Morfoloji/İskelet/EDT,
-  Sobel/Canny, yakınlaştırma ve 80 örnekli + CEDAR değerlendirmeleri.
+Modern Uygulama Arayüzü (Masaüstü + iPhone Uyumlu):
+- 🛡️ İmza Doğrulama: 3 adımlı sade doğrulama akışı (Referans Ekle -> Test Ekle -> Sonuçlandır)
+- 🔬 Teknik Analiz: Tüm Ders 2–11 aşamaları, parametre ayarları, histogram, Otsu vs Adaptif,
+  Morfoloji/İskelet/EDT, Sobel/Canny ve yakınlaştırma inceleme aracı
+- 📊 Deneysel Sonuçlar: Gerçek CEDAR (2.200 imza) ve 80 örnekli canlı H3 sınıflandırma testi
 """
 
 import io
@@ -27,15 +26,13 @@ from src.samples import akici_imza_uret, tereddutlu_imza_uret
 # 1. YARDIMCI GÖRÜNTÜ VE GRAFİK FONKSİYONLARI
 # ==============================================================================
 
-# [Ders 2 - BGR -> RGB Dönüşümü]: OpenCV renkleri BGR (Mavi-Yeşil-Kırmızı) tutar; ekranda doğru görünmesi için RGB yapar.
 def bgr_to_rgb(bgr: np.ndarray) -> np.ndarray:
-    """OpenCV BGR matrisini RGB renk sırasına çevirir."""
+    """OpenCV BGR matrisini ekranda doğru renk için RGB sırasına çevirir."""
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
-# [Ders 4 - Harita Renklendirme]: 2B sayısal haritayı Ders 4 Colormap ile görselleştirir.
 def harita_renklendir(harita_2b: np.ndarray, colormap: int = cv2.COLORMAP_JET) -> np.ndarray:
-    """2B sayısal haritayı [0, 255] aralığına çekip OpenCV renk haritasıyla RGB döndürür."""
+    """2B sayısal haritayı [0, 255] aralığına çekip OpenCV renk haritasıyla boyar."""
     arr = harita_2b.astype(np.float32)
     en_buyuk = float(np.max(arr))
     if en_buyuk > 1e-6:
@@ -46,19 +43,16 @@ def harita_renklendir(harita_2b: np.ndarray, colormap: int = cv2.COLORMAP_JET) -
     return bgr_to_rgb(renkli_bgr)
 
 
-# [Ders 2 - Dosyadan Görüntü Okuma ve EXIF Yön Düzeltme]: iPhone/telefon fotoğraflarını doğru yönde BGR okur.
 def yuklenen_dosyayi_oku(baytlar: bytes) -> np.ndarray:
-    """Yüklenen resmi EXIF döndürme bilgisini koruyarak OpenCV BGR/BGRA matrisine çevirir."""
+    """Yüklenen fotoğrafı iPhone EXIF döndürmesini düzelterek OpenCV BGR/BGRA matrisine çevirir."""
     try:
         pil_img = Image.open(io.BytesIO(baytlar))
-        pil_img = ImageOps.exif_transpose(pil_img)
+        pil_img = ImageOps.exif_transpose(pil_img)  # Telefon çekimlerinin yan dönmesini engeller
         if pil_img.mode == "RGBA":
-            arr = np.array(pil_img)
-            return cv2.cvtColor(arr, cv2.COLOR_RGBA2BGRA)
+            return cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGBA2BGRA)
         if pil_img.mode == "L":
             return np.array(pil_img)
-        arr = np.array(pil_img.convert("RGB"))
-        return cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
+        return cv2.cvtColor(np.array(pil_img.convert("RGB")), cv2.COLOR_RGB2BGR)
     except Exception:
         tampon = np.frombuffer(baytlar, dtype=np.uint8)
         goruntu = cv2.imdecode(tampon, cv2.IMREAD_UNCHANGED)
@@ -67,13 +61,12 @@ def yuklenen_dosyayi_oku(baytlar: bytes) -> np.ndarray:
         return goruntu
 
 
-# [Ders 6 - Histogram Çizimi]: Matplotlib ile ham ve kontrast gerilmiş L* histogramlarını çizer.
 def histogram_grafigi_ciz(hist_ham: np.ndarray, hist_kontrast: np.ndarray) -> plt.Figure:
-    """Ham ve kontrast germe sonrası gri seviye histogramlarını Matplotlib ile çizer."""
+    """Ham ve kontrast germe sonrası yoğunluk histogramlarını çizer."""
     fig, ax = plt.subplots(figsize=(6.5, 3.0))
     ax.plot(hist_ham, label="Ham L* Kanalı", color="#64748B", linewidth=1.4)
     ax.plot(hist_kontrast, label="Kontrast Germe Sonrası", color="#2563EB", linewidth=1.6)
-    ax.set_title("Ders 5 & 6: Yoğunluk Histogramı (cv2.calcHist)")
+    ax.set_title("Yoğunluk Histogramı (cv2.calcHist)")
     ax.set_xlabel("Piksel Yoğunluğu (0–255)")
     ax.set_ylabel("Piksel Sayısı")
     ax.legend()
@@ -82,9 +75,8 @@ def histogram_grafigi_ciz(hist_ham: np.ndarray, hist_kontrast: np.ndarray) -> pl
     return fig
 
 
-# [Matplotlib Bar Grafiği]: Tereddüt skoruna katkı sağlayan 4 alt faktörü görselleştirir.
 def katki_grafigi_ciz(faktor_katkilari: dict[str, float]) -> plt.Figure:
-    """Faktörlerin toplam skora puan katkısını yatay çubuk grafikle gösterir."""
+    """Tereddüt skoruna katkı sağlayan 4 alt faktörü yatay çubuk grafikle gösterir."""
     isimler = list(faktor_katkilari.keys())
     degerler = list(faktor_katkilari.values())
 
@@ -98,14 +90,13 @@ def katki_grafigi_ciz(faktor_katkilari: dict[str, float]) -> plt.Figure:
     return fig
 
 
-# [Ders 2 - Matris Dilimleme ve Boyutlandırma]: Seçilen odak bölgesini kesip yakınlaştırır.
 def goruntu_yakinlastir(
     goruntu_rgb: np.ndarray,
     yakinlastirma: float,
     yatay_yuzde: int,
     dikey_yuzde: int,
 ) -> np.ndarray:
-    """Görüntü matrisinin seçilen bölgesini NumPy dilimleme ve cv2.resize ile yakınlaştırır."""
+    """Görüntünün seçilen odak bölgesini NumPy dilimleme ve cv2.resize ile yakınlaştırır."""
     if yakinlastirma <= 1.01:
         return goruntu_rgb
 
@@ -122,23 +113,102 @@ def goruntu_yakinlastir(
     return cv2.resize(kirpilmis, (genislik, yukseklik), interpolation=cv2.INTER_LINEAR)
 
 
-# [Arayüz Ölçekleme]: Telefon, masaüstü ve tarayıcı büyütme/küçültme (Ctrl +/-) için duyarlı CSS.
-def uyumlu_css_uygula() -> None:
-    """Tüm ekran boyutlarında ve yakınlaştırma düzeylerinde temiz, taşmasız görünüm sağlar."""
+# ==============================================================================
+# 2. MODERN UYGULAMA STİLİ (AÇIK & KOYU TEMA + MOBİL UYUMLU)
+# ==============================================================================
+
+def uygulama_stili_uygula() -> None:
+    """Koyu/açık tema, iPhone ekranı ve tarayıcı yakınlaştırması için temiz uygulama CSS'i ekler."""
     st.markdown(
         """
         <style>
         .block-container {
-            max-width: 1200px !important;
-            padding-top: 1.4rem !important;
+            max-width: 1120px !important;
+            padding-top: 3.2rem !important;
             padding-bottom: 2.5rem !important;
         }
-        h1 {
-            font-size: clamp(1.35rem, 2.5vw, 2.05rem) !important;
-            line-height: 1.25 !important;
-            margin-bottom: 0.25rem !important;
+        /* Üst uygulama marka şeridi */
+        .app-hero {
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(16, 185, 129, 0.08));
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 16px;
+            padding: 16px 20px;
+            margin-bottom: 14px;
         }
-        /* Görseller ve grafikler pencere/zoom değişiminde sütuna esnek uyar */
+        .app-hero-title {
+            font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+            font-weight: 800;
+            letter-spacing: -0.3px;
+            margin: 0 0 4px 0;
+        }
+        .app-hero-sub {
+            font-size: 0.88rem;
+            opacity: 0.80;
+            margin: 0 0 10px 0;
+        }
+        .app-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .app-badge {
+            display: inline-block;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.16);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+        }
+        /* 3 adımlı ilerleme çubuğu */
+        .stepper-bar {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin: 6px 0 14px 0;
+        }
+        .step-pill {
+            border-radius: 12px;
+            padding: 9px 12px;
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            background: rgba(148, 163, 184, 0.07);
+            font-size: 0.82rem;
+            line-height: 1.3;
+        }
+        .step-pill.done {
+            border-color: rgba(22, 163, 74, 0.45);
+            background: rgba(22, 163, 74, 0.10);
+        }
+        .step-pill.active {
+            border-color: rgba(37, 99, 235, 0.50);
+            background: rgba(37, 99, 235, 0.10);
+        }
+        .step-num {
+            font-weight: 800;
+            font-size: 0.78rem;
+            opacity: 0.75;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .step-val {
+            font-weight: 700;
+            font-size: 0.88rem;
+            margin-top: 2px;
+        }
+        /* Sonuç ilerleme çubuğu */
+        .score-bar-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.22);
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .score-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+        }
+        /* Görsel ve grafikler pencere/zoom değişiminde esnek ölçeklenir */
         [data-testid="stImage"],
         [data-testid="stImageContainer"],
         [data-testid="stImageContainer"] > div,
@@ -148,8 +218,9 @@ def uyumlu_css_uygula() -> None:
             width: 100% !important;
             max-width: 100% !important;
             height: auto !important;
+            border-radius: 10px;
         }
-        /* Tam ekran önizlemesinde en-boy oranını bozmadan ekrana sığdır */
+        /* Tam ekran önizlemesinde en-boy oranını koru */
         [data-testid="StyledFullScreenFrame"] [data-testid="stImage"],
         [data-testid="StyledFullScreenFrame"] [data-testid="stImageContainer"],
         [data-testid="StyledFullScreenFrame"] [data-testid="stImageContainer"] > div,
@@ -165,23 +236,23 @@ def uyumlu_css_uygula() -> None:
             object-fit: contain !important;
             margin: 0 auto !important;
         }
-        /* Yakınlaştırmada (Ctrl +) ve mobilde sütunlar alt satıra düzgün sarılır */
+        /* Yakınlaştırmada ve mobilde sütunlar kesilmeden alt satıra sarılır */
         [data-testid="stHorizontalBlock"] {
             flex-wrap: wrap !important;
             gap: 0.75rem !important;
         }
         [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > [data-testid="stColumn"] {
-            flex: 1 1 155px !important;
-            min-width: 145px !important;
+            flex: 1 1 150px !important;
+            min-width: 142px !important;
         }
         [data-testid="stHorizontalBlock"]:has([data-testid="stImage"]) > [data-testid="stColumn"] {
-            flex: 1 1 260px !important;
-            min-width: 240px !important;
+            flex: 1 1 255px !important;
+            min-width: 235px !important;
         }
         [data-testid="stMetric"] {
-            background-color: rgba(128, 128, 128, 0.05);
-            border: 1px solid rgba(128, 128, 128, 0.16);
-            border-radius: 10px;
+            background-color: rgba(148, 163, 184, 0.08);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 12px;
             padding: 10px 12px;
         }
         [data-testid="stMetricLabel"],
@@ -198,7 +269,7 @@ def uyumlu_css_uygula() -> None:
             max-width: 100% !important;
         }
         [data-testid="stMetricValue"] {
-            font-size: clamp(1.15rem, 1.9vw, 1.65rem) !important;
+            font-size: clamp(1.15rem, 1.9vw, 1.6rem) !important;
             line-height: 1.2 !important;
         }
         [data-baseweb="tab-list"],
@@ -218,190 +289,208 @@ def uyumlu_css_uygula() -> None:
     )
 
 
-# ==============================================================================
-# 2. ANA EKRAN: ÇOKLU REFERANSLI İMZA DOĞRULAMA (TELEFON & SUNUM MODU)
-# ==============================================================================
-
-# [Oturum Hafızası]: Streamlit her buton tıklamasında sayfayı baştan çalıştırır;
-# yüklenen referans ve test imzalarının kaybolmaması için verileri session_state içinde saklarız.
 def _oturum_durumu_hazirla() -> None:
-    """Çoklu referans imza ekleme ve sonuç durumu için Streamlit oturum anahtarlarını başlatır."""
+    """Sayfa yenilendiğinde eklenen referans/test imzalarını hafızada tutar."""
     st.session_state.setdefault("ref_imzalar", [])
-    st.session_state.setdefault("ref_sayac", 0)  # Her ekleme/silmede dosya yükleyiciyi sıfırlamak için sayaç
+    st.session_state.setdefault("ref_sayac", 0)
     st.session_state.setdefault("test_imza", None)
     st.session_state.setdefault("test_sayac", 0)
     st.session_state.setdefault("son_karsilastirma", None)
 
 
-# [Ana Ekran - İmza Doğrulama]: Referans ekle -> Test ekle -> Sonuçlandır sade akışı.
+# ==============================================================================
+# 3. EKRAN 1 — MODERN İMZA DOĞRULAMA (ANA UYGULAMA)
+# ==============================================================================
+
 def dogrulama_ekrani_goster() -> None:
-    """Telefon ve sunum için sadeleştirilmiş çoklu referanslı imza doğrulama ekranını sunar."""
+    """3 adımlı, telefon ve sunum odaklı modern imza doğrulama ekranını sunar."""
     _oturum_durumu_hazirla()
 
-    st.caption(
-        "Kendi imzanızdan **1 veya daha fazla fotoğraf** ekleyin (önerilen: 2–4 adet), "
-        "ardından test edilecek imzayı yükleyip **Sonuçlandır** butonuna basın."
-    )
-    oto_kagit = st.checkbox(
-        "✂️ Masa / kitap üstü çekimlerde beyaz kağıdı otomatik ayıkla (Önerilen)",
-        value=True,
-        key="ana_oto_kagit",
+    ref_sayisi = len(st.session_state["ref_imzalar"])
+    test_var = st.session_state["test_imza"] is not None
+    sonuc_var = st.session_state["son_karsilastirma"] is not None and ref_sayisi >= 1 and test_var
+
+    # 3 Adımlı Canlı İlerleme Şeridi
+    s1_cls = "done" if ref_sayisi >= 1 else "active"
+    s2_cls = "done" if test_var else ("active" if ref_sayisi >= 1 else "")
+    s3_cls = "done" if sonuc_var else ("active" if (ref_sayisi >= 1 and test_var) else "")
+
+    s1_txt = f"✓ {ref_sayisi} imza hazır" if ref_sayisi >= 1 else "Bekliyor"
+    s2_txt = "✓ Test yüklendi" if test_var else "Bekliyor"
+    s3_txt = f"✓ %{st.session_state['son_karsilastirma']['uyum_yuzdesi']:.0f} uyum" if sonuc_var else (
+        "Sonuçlandırmaya hazır" if (ref_sayisi >= 1 and test_var) else "Bekliyor"
     )
 
-    # --- 1. ADIM: REFERANS (GERÇEK) İMZALAR ---
-    st.subheader("1. Gerçek (Referans) İmzalar")
-    ref_dosyalar = st.file_uploader(
-        "📷 Fotoğraf çekin veya galeriden seçin (istediğiniz kadar ekleyebilirsiniz)",
-        type=["png", "jpg", "jpeg", "bmp", "tif", "tiff"],
-        accept_multiple_files=True,
-        key=f"ref_uploader_{st.session_state['ref_sayac']}",
+    st.markdown(
+        f"""
+        <div class="stepper-bar">
+            <div class="step-pill {s1_cls}">
+                <div class="step-num">1 · Referans</div>
+                <div class="step-val">{s1_txt}</div>
+            </div>
+            <div class="step-pill {s2_cls}">
+                <div class="step-num">2 · Test İmzası</div>
+                <div class="step-val">{s2_txt}</div>
+            </div>
+            <div class="step-pill {s3_cls}">
+                <div class="step-num">3 · Karar</div>
+                <div class="step-val">{s3_txt}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    if ref_dosyalar:
-        eklenen = 0
-        for dosya in ref_dosyalar:
-            try:
-                bgr = yuklenen_dosyayi_oku(dosya.getvalue())
-                profil = imza_profili_cikar(bgr, otomatik_kagit_kirp=oto_kagit)
-                st.session_state["ref_imzalar"].append(
-                    {
-                        "ad": dosya.name,
-                        "profil": profil,
-                    }
+    # Üst kompakt araç çubuğu (iOS tarzı anahtar + Hızlı Demo açılır menüsü)
+    arac_sol, arac_sag = st.columns([2.2, 1.0])
+    with arac_sol:
+        oto_kagit = st.toggle(
+            "✂️ Masa / kitap üstü çekimlerde beyaz kağıdı otomatik ayıkla",
+            value=True,
+            key="ana_oto_kagit",
+        )
+    with arac_sag:
+        with st.popover("🧪 Hızlı Demo", width="stretch"):
+            st.caption("Kamerasız hızlı test için hazır örnekler:")
+            if st.button("✅ Örnek 1: Aynı Kişi (Uyuşuyor)", width="stretch"):
+                r1, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=10)
+                r2, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=11)
+                r3, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=12)
+                ts, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=13)
+                ts_mob = mobil_kamera_benzetimi(cv2.resize(ts, (740, 265)), egim_derece=1.2)
+                st.session_state["ref_imzalar"] = [
+                    {"ad": "Demo_Ref_1.png", "profil": imza_profili_cikar(r1, otomatik_kagit_kirp=False)},
+                    {"ad": "Demo_Ref_2.png", "profil": imza_profili_cikar(r2, otomatik_kagit_kirp=False)},
+                    {"ad": "Demo_Ref_3.png", "profil": imza_profili_cikar(r3, otomatik_kagit_kirp=False)},
+                ]
+                st.session_state["test_imza"] = {
+                    "ad": "Demo_Ayni_Kisi_Mobil.png",
+                    "profil": imza_profili_cikar(ts_mob, otomatik_kagit_kirp=False),
+                }
+                st.session_state["son_karsilastirma"] = None
+                st.rerun()
+
+            if st.button("⚠️ Örnek 2: Tereddütlü Taklit (Riskli)", width="stretch"):
+                r1, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=10)
+                r2, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=11)
+                r3, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=12)
+                tf, _ = tereddutlu_imza_uret(duzensiz_aydinlatma=True, tohum=25)
+                tf_mob = mobil_kamera_benzetimi(tf, egim_derece=-1.2)
+                st.session_state["ref_imzalar"] = [
+                    {"ad": "Demo_Ref_1.png", "profil": imza_profili_cikar(r1, otomatik_kagit_kirp=False)},
+                    {"ad": "Demo_Ref_2.png", "profil": imza_profili_cikar(r2, otomatik_kagit_kirp=False)},
+                    {"ad": "Demo_Ref_3.png", "profil": imza_profili_cikar(r3, otomatik_kagit_kirp=False)},
+                ]
+                st.session_state["test_imza"] = {
+                    "ad": "Demo_Taklit_Mobil.png",
+                    "profil": imza_profili_cikar(tf_mob, otomatik_kagit_kirp=False),
+                }
+                st.session_state["son_karsilastirma"] = None
+                st.rerun()
+
+    # --- KART 1: REFERANS (GERÇEK) İMZALAR ---
+    with st.container(border=True):
+        st.markdown("#### 1 · Gerçek (Referans) İmzalar")
+        st.caption(
+            "Kendi imzanızdan **2–3 farklı fotoğraf** eklemeniz önerilir — böylece sistem elinizin doğal sapmasını öğrenir."
+        )
+        ref_dosyalar = st.file_uploader(
+            "📷 Referans fotoğraf çekin veya galeriden seçin",
+            type=["png", "jpg", "jpeg", "bmp", "tif", "tiff"],
+            accept_multiple_files=True,
+            key=f"ref_uploader_{st.session_state['ref_sayac']}",
+        )
+
+        if ref_dosyalar:
+            eklenen = 0
+            with st.spinner("Referans imza işleniyor..."):
+                for dosya in ref_dosyalar:
+                    try:
+                        bgr = yuklenen_dosyayi_oku(dosya.getvalue())
+                        profil = imza_profili_cikar(bgr, otomatik_kagit_kirp=oto_kagit)
+                        st.session_state["ref_imzalar"].append({"ad": dosya.name, "profil": profil})
+                        eklenen += 1
+                    except ValueError as hata:
+                        st.error(f"{dosya.name}: {hata}")
+            if eklenen > 0:
+                st.session_state["ref_sayac"] += 1
+                st.session_state["son_karsilastirma"] = None
+                st.rerun()
+
+        ref_listesi = st.session_state["ref_imzalar"]
+        if ref_listesi:
+            sutun_sayisi = min(len(ref_listesi), 4)
+            kart_sutunlari = st.columns(sutun_sayisi)
+            silinecek_idx = None
+            for idx, oge in enumerate(ref_listesi):
+                sutun = kart_sutunlari[idx % sutun_sayisi]
+                p = oge["profil"]
+                kirp_not = " · ✂️" if p.get("kagit_kirpildi") else ""
+                sutun.image(
+                    bgr_to_rgb(p["analiz"]["on_isleme"]["bgr"]),
+                    caption=f"Referans #{idx + 1} · Tereddüt: {p['tereddut_skoru']:.0f}/100{kirp_not}",
+                    width="stretch",
                 )
-                eklenen += 1
-            except ValueError as hata:
-                st.error(f"{dosya.name}: {hata}")
-        if eklenen > 0:
-            st.session_state["ref_sayac"] += 1
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
+                if sutun.button(f"✕ Sil #{idx + 1}", key=f"sil_ref_{idx}", width="stretch"):
+                    silinecek_idx = idx
 
-    ref_listesi = st.session_state["ref_imzalar"]
-    if ref_listesi:
-        st.success(
-            f"**{len(ref_listesi)} adet referans imza** hazır. "
-            "İsterseniz yukarıdan yeni fotoğraf eklemeye devam edebilirsiniz."
+            if silinecek_idx is not None:
+                st.session_state["ref_imzalar"].pop(silinecek_idx)
+                st.session_state["ref_sayac"] += 1
+                st.session_state["son_karsilastirma"] = None
+                st.rerun()
+
+            if st.button("🗑️ Tüm Referansları Temizle"):
+                st.session_state["ref_imzalar"] = []
+                st.session_state["ref_sayac"] += 1
+                st.session_state["son_karsilastirma"] = None
+                st.rerun()
+
+    # --- KART 2: KONTROL EDİLECEK (TEST) İMZA ---
+    with st.container(border=True):
+        st.markdown("#### 2 · Kontrol Edilecek (Test) İmza")
+        st.caption("Kendi yeni imzanızı ya da başka birinin taklit denemesini çekip ekleyin.")
+        test_dosya = st.file_uploader(
+            "📷 Test imzasını çekin veya seçin",
+            type=["png", "jpg", "jpeg", "bmp", "tif", "tiff"],
+            accept_multiple_files=False,
+            key=f"test_uploader_{st.session_state['test_sayac']}",
         )
-        sutun_sayisi = min(len(ref_listesi), 4)
-        kart_sutunlari = st.columns(sutun_sayisi)
-        silinecek_idx = None
-        for idx, oge in enumerate(ref_listesi):
-            sutun = kart_sutunlari[idx % sutun_sayisi]
-            p = oge["profil"]
-            kirp_not = " · ✂️ Kağıt ayıklandı" if p.get("kagit_kirpildi") else ""
-            sutun.image(
-                bgr_to_rgb(p["analiz"]["on_isleme"]["bgr"]),
-                caption=f"Referans #{idx + 1} · Tereddüt: {p['tereddut_skoru']:.0f}/100{kirp_not}",
-                width="stretch",
-            )
-            if sutun.button(f"Sil #{idx + 1}", key=f"sil_ref_{idx}"):
-                silinecek_idx = idx
 
-        if silinecek_idx is not None:
-            st.session_state["ref_imzalar"].pop(silinecek_idx)
-            st.session_state["ref_sayac"] += 1
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
-
-        if st.button("🗑️ Tüm Referansları Temizle"):
-            st.session_state["ref_imzalar"] = []
-            st.session_state["ref_sayac"] += 1
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
-    else:
-        st.info("Henüz referans imza eklenmedi. Düz beyaz kağıda attığınız kendi imzanızı çekip ekleyin.")
-
-    st.divider()
-
-    # --- 2. ADIM: KONTROL EDİLECEK (TEST) İMZA ---
-    st.subheader("2. Kontrol Edilecek (Test) İmza")
-    test_dosya = st.file_uploader(
-        "📷 Test edilecek imzanın fotoğrafını çekin veya seçin",
-        type=["png", "jpg", "jpeg", "bmp", "tif", "tiff"],
-        accept_multiple_files=False,
-        key=f"test_uploader_{st.session_state['test_sayac']}",
-    )
-
-    if test_dosya is not None:
-        try:
-            test_bgr = yuklenen_dosyayi_oku(test_dosya.getvalue())
-            test_profil = imza_profili_cikar(test_bgr, otomatik_kagit_kirp=oto_kagit)
-            st.session_state["test_imza"] = {
-                "ad": test_dosya.name,
-                "profil": test_profil,
-            }
-            st.session_state["test_sayac"] += 1
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
-        except ValueError as hata:
-            st.error(str(hata))
-
-    test_oge = st.session_state["test_imza"]
-    if test_oge is not None:
-        tp = test_oge["profil"]
-        t_kirp = " · ✂️ Kağıt ayıklandı" if tp.get("kagit_kirpildi") else ""
-        t_sol, t_sag = st.columns([1.4, 1.0])
-        t_sol.image(
-            bgr_to_rgb(tp["analiz"]["on_isleme"]["bgr"]),
-            caption=f"Test İmzası ({test_oge['ad']}) · Tereddüt: {tp['tereddut_skoru']:.0f}/100{t_kirp}",
-            width="stretch",
-        )
-        with t_sag:
-            st.write("Test imzası yüklendi. Aşağıdaki **Sonuçlandır** butonuna basarak karşılaştırabilirsiniz.")
-            if st.button("🔄 Test İmzasını Temizle"):
-                st.session_state["test_imza"] = None
+        if test_dosya is not None:
+            try:
+                with st.spinner("Test imzası işleniyor..."):
+                    test_bgr = yuklenen_dosyayi_oku(test_dosya.getvalue())
+                    test_profil = imza_profili_cikar(test_bgr, otomatik_kagit_kirp=oto_kagit)
+                st.session_state["test_imza"] = {"ad": test_dosya.name, "profil": test_profil}
                 st.session_state["test_sayac"] += 1
                 st.session_state["son_karsilastirma"] = None
                 st.rerun()
-    else:
-        st.info("Henüz test imzası eklenmedi (kendi yeni imzanız, kardeşinizin veya hocanın taklidi).")
+            except ValueError as hata:
+                st.error(str(hata))
 
-    # --- HIZLI DEMO SEÇENEĞİ (KAMERASIZ SUNUM / TEST İÇİN) ---
-    with st.expander("🧪 Kamerasız Hızlı Demo Yükle (Örnek Test İçin)", expanded=False):
-        d1, d2 = st.columns(2)
-        if d1.button("Örnek 1: Aynı Kişi (Uyuşan İmza)", width="stretch"):
-            r1, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=10)
-            r2, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=11)
-            r3, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=12)
-            ts, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=13)
-            ts_mob = mobil_kamera_benzetimi(cv2.resize(ts, (740, 265)), egim_derece=1.2)
-            st.session_state["ref_imzalar"] = [
-                {"ad": "Demo_Ref_1.png", "profil": imza_profili_cikar(r1)},
-                {"ad": "Demo_Ref_2.png", "profil": imza_profili_cikar(r2)},
-                {"ad": "Demo_Ref_3.png", "profil": imza_profili_cikar(r3)},
-            ]
-            st.session_state["test_imza"] = {
-                "ad": "Demo_Ayni_Kisi_Mobil.png",
-                "profil": imza_profili_cikar(ts_mob),
-            }
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
+        test_oge = st.session_state["test_imza"]
+        if test_oge is not None:
+            tp = test_oge["profil"]
+            t_kirp = " · ✂️ Kağıt ayıklandı" if tp.get("kagit_kirpildi") else ""
+            t_sol, t_sag = st.columns([1.4, 1.0])
+            t_sol.image(
+                bgr_to_rgb(tp["analiz"]["on_isleme"]["bgr"]),
+                caption=f"Test İmzası · Tereddüt: {tp['tereddut_skoru']:.0f}/100{t_kirp}",
+                width="stretch",
+            )
+            with t_sag:
+                st.success("Test imzası hazır. Aşağıdaki butona basarak sonucu görebilirsiniz.")
+                if st.button("🔄 Test İmzasını Temizle", width="stretch"):
+                    st.session_state["test_imza"] = None
+                    st.session_state["test_sayac"] += 1
+                    st.session_state["son_karsilastirma"] = None
+                    st.rerun()
 
-        if d2.button("Örnek 2: Tereddütlü Taklit (Riskli)", width="stretch"):
-            r1, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=10)
-            r2, _ = akici_imza_uret(duzensiz_aydinlatma=True, tohum=11)
-            r3, _ = akici_imza_uret(duzensiz_aydinlatma=False, tohum=12)
-            tf, _ = tereddutlu_imza_uret(duzensiz_aydinlatma=True, tohum=25)
-            tf_mob = mobil_kamera_benzetimi(tf, egim_derece=-1.2)
-            st.session_state["ref_imzalar"] = [
-                {"ad": "Demo_Ref_1.png", "profil": imza_profili_cikar(r1)},
-                {"ad": "Demo_Ref_2.png", "profil": imza_profili_cikar(r2)},
-                {"ad": "Demo_Ref_3.png", "profil": imza_profili_cikar(r3)},
-            ]
-            st.session_state["test_imza"] = {
-                "ad": "Demo_Taklit_Mobil.png",
-                "profil": imza_profili_cikar(tf_mob),
-            }
-            st.session_state["son_karsilastirma"] = None
-            st.rerun()
-
-    st.divider()
-
-    # --- 3. ADIM: SONUÇLANDIR BUTONU ---
+    # --- KART 3: SONUÇLANDIR BUTONU ---
     hazir = len(st.session_state["ref_imzalar"]) >= 1 and st.session_state["test_imza"] is not None
     if st.button(
-        "✅ Sonuçlandır (İmzaları Karşılaştır)",
+        "🛡️ İmzaları Karşılaştır ve Sonuçlandır",
         type="primary",
         disabled=not hazir,
         width="stretch",
@@ -409,112 +498,114 @@ def dogrulama_ekrani_goster() -> None:
         ref_profilleri = [oge["profil"] for oge in st.session_state["ref_imzalar"]]
         test_profili = st.session_state["test_imza"]["profil"]
         st.session_state["son_karsilastirma"] = imzalari_karsilastir(ref_profilleri, test_profili)
+        st.rerun()
 
     if not hazir:
-        st.caption("Sonuçlandır butonunu açmak için en az 1 referans imza ve 1 test imzası ekleyin.")
+        st.caption("Karşılaştırma için en az 1 referans imza ve 1 test imzası ekleyin.")
 
-    # --- KARŞILAŞTIRMA SONUCU ---
+    # --- SONUÇ PANELİ ---
     karsilastirma = st.session_state.get("son_karsilastirma")
     if karsilastirma is not None and hazir:
-        simge = {
-            "uyusuyor": "✅",
-            "riskli": "⚠️",
-            "uyusmuyor": "❌",
-        }.get(karsilastirma["karar_kodu"], "ℹ️")
+        simge = {"uyusuyor": "✅", "riskli": "⚠️", "uyusmuyor": "❌"}.get(karsilastirma["karar_kodu"], "ℹ️")
+        renk = karsilastirma["karar_rengi"]
+        oran = karsilastirma["uyum_yuzdesi"]
 
-        st.markdown(
-            f"""
-            <div style="padding:16px 20px; border-radius:12px; border-left:7px solid {karsilastirma['karar_rengi']};
-                        background-color:rgba(128,128,128,0.08); margin:12px 0 16px 0;">
-                <div style="font-size:0.95rem; opacity:0.85;">
-                    {karsilastirma['ref_sayisi']} Referans İmza ile Klasik Görüntü İşleme Karşılaştırması
+        with st.container(border=True):
+            st.markdown(
+                f"""
+                <div style="padding:14px 16px; border-radius:12px; border-left:6px solid {renk};
+                            background-color:rgba(148, 163, 184, 0.08); margin-bottom:14px;">
+                    <div style="font-size:0.86rem; opacity:0.80;">
+                        {karsilastirma['ref_sayisi']} Referans İmza · Klasik Görüntü İşleme Kararı
+                    </div>
+                    <div style="font-size:1.42rem; font-weight:800; color:{renk}; margin:4px 0;">
+                        {simge} {karsilastirma['karar_etiketi']}
+                    </div>
+                    <div style="font-size:1.02rem; font-weight:600;">
+                        Genel Uyum: <strong>%{oran:.1f}</strong>
+                        &nbsp;·&nbsp;
+                        Test Tereddüt Skoru: <strong>{karsilastirma['test_tereddut']:.1f} / 100</strong>
+                    </div>
+                    <div class="score-bar-track">
+                        <div class="score-bar-fill" style="width:{min(max(oran, 2.0), 100.0):.1f}%; background:{renk};"></div>
+                    </div>
                 </div>
-                <div style="font-size:1.5rem; font-weight:800; color:{karsilastirma['karar_rengi']}; margin:4px 0;">
-                    {simge} {karsilastirma['karar_etiketi']}
-                </div>
-                <div style="font-size:1.08rem; font-weight:600;">
-                    Genel Uyum Oranı: <strong>%{karsilastirma['uyum_yuzdesi']:.1f}</strong>
-                    &nbsp;·&nbsp;
-                    Test Tereddüt Skoru: <strong>{karsilastirma['test_tereddut']:.1f} / 100</strong>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+                """,
+                unsafe_allow_html=True,
+            )
 
-        yapi_baski_ort = 0.6 * karsilastirma["yapisal_uyum"] + 0.4 * karsilastirma["baski_uyumu"]
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Genel Uyum", f"%{karsilastirma['uyum_yuzdesi']:.1f}", f"{karsilastirma['ref_sayisi']} referans")
-        m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "8×16 kaymalı + Sobel yön")
-        m3.metric(
-            "Yapı & Baskı",
-            f"%{yapi_baski_ort:.1f}",
-            f"Yapı %{karsilastirma['yapisal_uyum']:.0f} · Baskı %{karsilastirma['baski_uyumu']:.0f}",
-        )
-        m4.metric(
-            "Akıcılık Uyumu",
-            f"%{karsilastirma['akicilik_uyumu']:.1f}",
-            f"Tereddüt {karsilastirma['ref_tereddut_ort']:.0f} → {karsilastirma['test_tereddut']:.0f}",
-        )
+            yapi_baski_ort = 0.6 * karsilastirma["yapisal_uyum"] + 0.4 * karsilastirma["baski_uyumu"]
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Genel Uyum", f"%{oran:.1f}", f"{karsilastirma['ref_sayisi']} referans")
+            m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "Sobel + Zarf")
+            m3.metric(
+                "Yapı & Baskı",
+                f"%{yapi_baski_ort:.1f}",
+                f"Y:%{karsilastirma['yapisal_uyum']:.0f} · B:%{karsilastirma['baski_uyumu']:.0f}",
+            )
+            m4.metric(
+                "Akıcılık Uyumu",
+                f"%{karsilastirma['akicilik_uyumu']:.1f}",
+                f"Tereddüt {karsilastirma['ref_tereddut_ort']:.0f} → {karsilastirma['test_tereddut']:.0f}",
+            )
 
-        st.markdown("#### Değerlendirme Özeti")
-        for madde in karsilastirma["aciklamalar"]:
-            st.markdown(f"- {madde}")
+            st.markdown("##### Değerlendirme Özeti")
+            for madde in karsilastirma["aciklamalar"]:
+                st.markdown(f"- {madde}")
 
-        ref_ilk = st.session_state["ref_imzalar"][0]["profil"]
-        test_p = st.session_state["test_imza"]["profil"]
-        ref_isi_rgb = bgr_to_rgb(ref_ilk["analiz"]["skorlama"]["bindirme_bgr"])
-        test_isi_rgb = bgr_to_rgb(test_p["analiz"]["skorlama"]["bindirme_bgr"])
+            ref_ilk = st.session_state["ref_imzalar"][0]["profil"]
+            test_p = st.session_state["test_imza"]["profil"]
+            ref_isi_rgb = bgr_to_rgb(ref_ilk["analiz"]["skorlama"]["bindirme_bgr"])
+            test_isi_rgb = bgr_to_rgb(test_p["analiz"]["skorlama"]["bindirme_bgr"])
 
-        st.markdown("#### Basınç ve Tereddüt Isı Haritası Karşılaştırması")
-        h1, h2 = st.columns(2)
-        h1.image(
-            ref_isi_rgb,
-            caption=f"Referans #1 Isı Haritası (Tereddüt: {ref_ilk['tereddut_skoru']:.1f}/100)",
-            width="stretch",
-        )
-        h2.image(
-            test_isi_rgb,
-            caption=f"Test İmzası Isı Haritası (Tereddüt: {test_p['tereddut_skoru']:.1f}/100)",
-            width="stretch",
-        )
-
-        with st.expander("📊 Ekstra Teknik Veriler (Tablo, Kırpılmış Maske, İskelet ve Yakınlaştırma)", expanded=False):
-            if karsilastirma["karsilastirma_tablosu"]:
-                st.table(karsilastirma["karsilastirma_tablosu"])
-
-            i1, i2 = st.columns(2)
-            i1.image(
-                ref_ilk["analiz"]["morfoloji"]["iskelet_maskesi"],
-                caption=f"Referans #1 — 1-px İskelet (Kopukluk: %{ref_ilk['analiz']['morfoloji']['kopukluk_yuzde']:.2f})",
-                clamp=True,
+            st.markdown("##### Basınç ve Tereddüt Isı Haritası Karşılaştırması")
+            h1, h2 = st.columns(2)
+            h1.image(
+                ref_isi_rgb,
+                caption=f"Referans #1 Isı Haritası (Tereddüt: {ref_ilk['tereddut_skoru']:.1f}/100)",
                 width="stretch",
             )
-            i2.image(
-                test_p["analiz"]["morfoloji"]["iskelet_maskesi"],
-                caption=f"Test İmzası — 1-px İskelet (Kopukluk: %{test_p['analiz']['morfoloji']['kopukluk_yuzde']:.2f})",
-                clamp=True,
+            h2.image(
+                test_isi_rgb,
+                caption=f"Test İmzası Isı Haritası (Tereddüt: {test_p['tereddut_skoru']:.1f}/100)",
                 width="stretch",
             )
 
-            z1, z2, z3 = st.columns(3)
-            z_oran = z1.slider("Test Isı Haritası Büyütme", 1.0, 4.0, 2.0, step=0.25, key="ana_zoom_oran")
-            z_x = z2.slider("Yatay Konum (%)", 0, 100, 50, step=5, key="ana_zoom_x")
-            z_y = z3.slider("Dikey Konum (%)", 0, 100, 50, step=5, key="ana_zoom_y")
-            st.image(
-                goruntu_yakinlastir(test_isi_rgb, z_oran, z_x, z_y),
-                caption=f"Yakınlaştırılmış Test Isı Haritası ({z_oran:.2f}×)",
-                width="stretch",
-            )
+            with st.expander("🔬 Ayrıntılı Teknik Veriler (Tablo, 1-px İskelet & Yakınlaştırma)", expanded=False):
+                if karsilastirma["karsilastirma_tablosu"]:
+                    st.table(karsilastirma["karsilastirma_tablosu"])
+
+                i1, i2 = st.columns(2)
+                i1.image(
+                    ref_ilk["analiz"]["morfoloji"]["iskelet_maskesi"],
+                    caption=f"Referans #1 — 1-px İskelet (Kopukluk: %{ref_ilk['analiz']['morfoloji']['kopukluk_yuzde']:.2f})",
+                    clamp=True,
+                    width="stretch",
+                )
+                i2.image(
+                    test_p["analiz"]["morfoloji"]["iskelet_maskesi"],
+                    caption=f"Test İmzası — 1-px İskelet (Kopukluk: %{test_p['analiz']['morfoloji']['kopukluk_yuzde']:.2f})",
+                    clamp=True,
+                    width="stretch",
+                )
+
+                z1, z2, z3 = st.columns(3)
+                z_oran = z1.slider("Test Isı Haritası Büyütme", 1.0, 4.0, 2.0, step=0.25, key="ana_zoom_oran")
+                z_x = z2.slider("Yatay Konum (%)", 0, 100, 50, step=5, key="ana_zoom_x")
+                z_y = z3.slider("Dikey Konum (%)", 0, 100, 50, step=5, key="ana_zoom_y")
+                st.image(
+                    goruntu_yakinlastir(test_isi_rgb, z_oran, z_x, z_y),
+                    caption=f"Yakınlaştırılmış Test Isı Haritası ({z_oran:.2f}×)",
+                    width="stretch",
+                )
 
 
 # ==============================================================================
-# 3. TEKNİK ANALİZ MODU: TÜM DERS AŞAMALARI (H1–H4) VE DENEYSEL SONUÇLAR
+# 4. EKRAN 2 — TEKNİK ANALİZ & DERS AŞAMALARI (H1–H4)
 # ==============================================================================
 
-# [Teknik Analiz Modu]: Tüm H1–H4 ders aşamalarını, parametreleri ve deneysel doğrulamayı sunar.
 def teknik_analiz_ekrani_goster() -> None:
-    """Tekli imza üzerinde tüm Ders 2–11 aşamalarını ve H1–H4 değerlendirmelerini gösterir."""
+    """Tekli imza üzerinde tüm Ders 2–11 aşamalarını ve parametre etkilerini gösterir."""
     with st.expander("⚙️ Girdi Seçimi ve Klasik Yöntem Parametreleri (Ders 4–11)", expanded=True):
         ayar_sol, ayar_sag = st.columns(2)
         girdi_bgr = None
@@ -562,7 +653,7 @@ def teknik_analiz_ekrani_goster() -> None:
                         st.error(str(hata))
                         return
 
-            mobil_efekt = st.checkbox(
+            mobil_efekt = st.toggle(
                 "Mobil Kamera Benzetimi Ekle (Sıcak Işık + Eğim)",
                 value=False,
                 key="tek_mobil",
@@ -582,7 +673,7 @@ def teknik_analiz_ekrani_goster() -> None:
 
             p5, p6 = st.columns(2)
             opaklik = p5.slider("Isı Opaklığı", 0.30, 1.00, 0.80, step=0.05, key="tek_opak")
-            histogram_esitle = p6.checkbox("Histogram Eşitle (Ders 6)", value=False, key="tek_heq")
+            histogram_esitle = p6.toggle("Histogram Eşitle (Ders 6)", value=False, key="tek_heq")
 
     if girdi_bgr is None:
         st.info("Analiz için yukarıdan bir demo senaryosu seçin veya imza fotoğrafı yükleyin.")
@@ -611,10 +702,10 @@ def teknik_analiz_ekrani_goster() -> None:
 
     st.markdown(
         f"""
-        <div style="padding:14px 18px; border-radius:10px; border-left:6px solid {skor['seviye_rengi']};
-                    background-color:rgba(128,128,128,0.08); margin-bottom:14px;">
-            <div style="font-size:0.9rem; opacity:0.8;">Sınıflandırma Kararı: <strong>{sinif_etiket}</strong> (Eşik: 35.0)</div>
-            <div style="font-size:1.35rem; font-weight:700; color:{skor['seviye_rengi']};">
+        <div style="padding:14px 18px; border-radius:12px; border-left:6px solid {skor['seviye_rengi']};
+                    background-color:rgba(148,163,184,0.08); margin-bottom:14px;">
+            <div style="font-size:0.88rem; opacity:0.82;">Sınıflandırma Kararı: <strong>{sinif_etiket}</strong> (Eşik: 35.0)</div>
+            <div style="font-size:1.35rem; font-weight:800; color:{skor['seviye_rengi']};">
                 Tereddüt Skoru: {skor['tereddut_skoru']:.1f} / 100 — {skor['seviye_etiketi']}
             </div>
         </div>
@@ -625,7 +716,7 @@ def teknik_analiz_ekrani_goster() -> None:
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("Tereddüt Skoru (H3)", f"{skor['tereddut_skoru']:.1f} / 100", f"{ozn['blob_sayisi']} duraksama")
     k2.metric(
-        "Ön İşleme Süresi (H1)",
+        "Ön İşleme (H1)",
         f"{sure['on_isleme_ms']:.1f} ms",
         "H1 < 150 ms OK" if hedef["h1_on_isleme_uygun"] else "Hedef aşıldı",
     )
@@ -635,53 +726,53 @@ def teknik_analiz_ekrani_goster() -> None:
         f"{sure['toplam_sn']:.3f} sn (< 1 sn)",
     )
     k4.metric(
-        "Arka Plan FP Azalma (H1)",
+        "Arka Plan FP Azalma",
         f"%{esik['fp_azalma_yuzde']:.1f}",
         f"Otsu %{esik['otsu_arka_plan_fp']*100:.1f} → %{esik['adaptif_arka_plan_fp']*100:.1f}",
     )
     k5.metric(
-        "İskelet Kopukluk (H2)",
+        "İskelet Kopukluk",
         f"%{morf['kopukluk_yuzde']:.2f}",
         f"1px uyum %{morf['bir_piksel_uyum_yuzde']:.1f}",
     )
 
-    st.subheader("Mürekkep Kalınlığı ve Basınç/Tereddüt Isı Haritası (Ders 4 Colormap)")
     girdi_rgb = bgr_to_rgb(on["bgr"])
     bindirme_rgb = bgr_to_rgb(skor["bindirme_bgr"])
 
-    sol, sag = st.columns(2)
-    sol.image(girdi_rgb, caption="Girdi İmza Görüntüsü", width="stretch")
-    sag.image(
-        bindirme_rgb,
-        caption=f"Isı Haritası Bindirmesi ({renk_haritasi}) + D1..Dn Duraksama Noktaları",
-        width="stretch",
-    )
-
-    with st.expander("🔍 İmza ve Isı Haritasını Yakınlaştır (Büyüt / Küçült İnceleme Aracı)", expanded=False):
-        zk1, zk2, zk3 = st.columns(3)
-        yakinlastirma = zk1.slider("Büyütme Oranı", 1.0, 4.0, 2.0, step=0.25, key="tek_zoom_oran")
-        yatay_odak = zk2.slider("Yatay Konum (%)", 0, 100, 50, step=5, key="tek_zoom_x")
-        dikey_odak = zk3.slider("Dikey Konum (%)", 0, 100, 50, step=5, key="tek_zoom_y")
-
-        zs1, zs2 = st.columns(2)
-        zs1.image(
-            goruntu_yakinlastir(girdi_rgb, yakinlastirma, yatay_odak, dikey_odak),
-            caption=f"Yakınlaştırılmış Girdi ({yakinlastirma:.2f}×)",
-            width="stretch",
-        )
-        zs2.image(
-            goruntu_yakinlastir(bindirme_rgb, yakinlastirma, yatay_odak, dikey_odak),
-            caption=f"Yakınlaştırılmış Isı Haritası ({yakinlastirma:.2f}×)",
+    with st.container(border=True):
+        st.markdown("#### Mürekkep Kalınlığı ve Basınç/Tereddüt Isı Haritası")
+        sol, sag = st.columns(2)
+        sol.image(girdi_rgb, caption="Girdi İmza Görüntüsü", width="stretch")
+        sag.image(
+            bindirme_rgb,
+            caption=f"Isı Haritası Bindirmesi ({renk_haritasi}) + D1..Dn Duraksama Noktaları",
             width="stretch",
         )
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
+        with st.expander("🔍 İmza ve Isı Haritasını Yakınlaştır (Büyüt / Küçült İnceleme Aracı)", expanded=False):
+            zk1, zk2, zk3 = st.columns(3)
+            yakinlastirma = zk1.slider("Büyütme Oranı", 1.0, 4.0, 2.0, step=0.25, key="tek_zoom_oran")
+            yatay_odak = zk2.slider("Yatay Konum (%)", 0, 100, 50, step=5, key="tek_zoom_x")
+            dikey_odak = zk3.slider("Dikey Konum (%)", 0, 100, 50, step=5, key="tek_zoom_y")
+
+            zs1, zs2 = st.columns(2)
+            zs1.image(
+                goruntu_yakinlastir(girdi_rgb, yakinlastirma, yatay_odak, dikey_odak),
+                caption=f"Yakınlaştırılmış Girdi ({yakinlastirma:.2f}×)",
+                width="stretch",
+            )
+            zs2.image(
+                goruntu_yakinlastir(bindirme_rgb, yakinlastirma, yatay_odak, dikey_odak),
+                caption=f"Yakınlaştırılmış Isı Haritası ({yakinlastirma:.2f}×)",
+                width="stretch",
+            )
+
+    tab1, tab2, tab3, tab4 = st.tabs(
         [
             "1. Ön İşleme & Histogram",
             "2. Otsu vs. Adaptif",
             "3. Morfoloji & İskelet",
             "4. Gradyan & Metrikler",
-            "5. H3 Değerlendirme",
         ]
     )
 
@@ -765,7 +856,7 @@ def teknik_analiz_ekrani_goster() -> None:
                 st.markdown(f"- {madde}")
             st.image(bgr_to_rgb(skor["salt_isi_bgr"]), caption=f"Salt Isı Haritası ({renk_haritasi})", width="stretch")
 
-        st.markdown("### Nicel Öznitelik ve Süre Tablosu")
+        st.markdown("#### Nicel Öznitelik ve Süre Tablosu")
         tablo_verisi = [
             {"Metrik": "Ortalama Çizgi Kalınlığı", "Değer": f"{ozn['kalinlik_ortalama']:.2f} px"},
             {"Metrik": "Çizgi Kalınlığı Varyansı", "Değer": f"{ozn['kalinlik_varyans']:.3f} px²"},
@@ -781,36 +872,47 @@ def teknik_analiz_ekrani_goster() -> None:
         st.table(tablo_verisi)
 
         if ozn["duraksama_noktalari"]:
-            st.markdown("### Tespit Edilen Duraksama Noktaları")
+            st.markdown("#### Tespit Edilen Duraksama Noktaları")
             st.table(ozn["duraksama_noktalari"])
 
-    with tab5:
-        st.markdown("### H3 Deneysel Değerlendirme ve Canlı Test")
-        st.markdown("#### 1. Gerçek CEDAR Veri Kümesi Doğrulaması (55 Yazar, 2.200 İmza)")
+
+# ==============================================================================
+# 5. EKRAN 3 — DENEYSEL SONUÇLAR (CEDAR + CANLI 80 ÖRNEKLİ H3 TESTİ)
+# ==============================================================================
+
+def deneysel_sonuclar_ekrani_goster() -> None:
+    """Gerçek CEDAR veri kümesi sonuçlarını ve 80 örnekli canlı H3 sınıflandırma testini sunar."""
+    with st.container(border=True):
+        st.markdown("#### 1 · Açık Kaynaklı CEDAR Veri Kümesi Doğrulaması (55 Yazar · 2.200 İmza)")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Ort. Ön İşleme (H1)", "4.76 ms", "Hedef < 150 ms")
+        c2.metric("Ort. Toplam Süre (H3)", "75.77 ms", "Hedef < 1000 ms")
+        c3.metric("İskelet Kopukluk (H2)", "%0.0019", "1-px uyum %100.0")
+        c4.metric("Klasik Doğrulama", "%85.5", "Farklı kişi reddi %95.0")
+
         st.table(
             [
-                {"Ölçüt": "Değerlendirilen Veri Kümesi", "Sonuç": "55 Yazar (440 referans, 880 orijinal + 880 sahte = 2.200 imza)"},
-                {"Ölçüt": "H1 Ort. Ön İşleme Süresi", "Sonuç": "4.76 ms (< 150 ms)"},
-                {"Ölçüt": "H2 İskelet Kalitesi (1-px / Kopukluk)", "Sonuç": "%100.00 / %0.0019 (< %2)"},
-                {"Ölçüt": "H3 Ort. Toplam Analiz Süresi", "Sonuç": "75.77 ms (< 1000 ms)"},
-                {"Ölçüt": "Yazar-Bağımlı Doğrulama (55 Yazar / 8 Ref)", "Sonuç": "Doğruluk %84.72 | F1 %84.57 (z=1.18; ORG=0.827 vs FORG=1.898)"},
-                {"Ölçüt": "Çoklu Referans Karşılaştırma (src/comparison.py, 20 Yazar)", "Sonuç": "3 Ref: Doğruluk %90.00 (Gerçek %82.0 vs Taklit %65.2 vs Farklı %44.3) | 1 Ref: %86.00"},
+                {"Ölçüt": "Değerlendirilen Veri Kümesi", "Sonuç": "55 Yazar (440 referans, 880 orijinal + 880 sahte = 2.200 gerçek PNG)"},
+                {"Ölçüt": "H1 / H3 Ortalama Süre", "Sonuç": "4.76 ms ön işleme | 75.77 ms toplam analiz"},
+                {"Ölçüt": "H2 İskelet Kalitesi", "Sonuç": "%100.00 1-px uyum | %0.0019 kopukluk (< %2)"},
+                {"Ölçüt": "Yazar-Bağımlı Doğrulama (55 Yazar)", "Sonuç": "Doğruluk %84.72 | F1 %84.57 (ORG z=0.827 vs FORG z=1.898)"},
+                {"Ölçüt": "Bölgesel Sobel + Zarf Karşılaştırma (3 Ref)", "Sonuç": "Gerçek ort. %81.8 vs Usta Taklit %63.7 vs Farklı Kişi %35.7 (Doğruluk %85.5)"},
             ]
         )
 
-        st.markdown("#### 2. Akıcı / Tereddütlü + Mobil Kamera Benzetimi Canlı Testi (80 Örnek)")
-        st.write(
-            "Aşağıdaki buton ile 80 örnekli temiz, gölgeli, gürültülü ve mobil-kamera "
-            "benzetimli Akıcı/Tereddütlü test setini canlı olarak çalıştırabilirsiniz."
+    with st.container(border=True):
+        st.markdown("#### 2 · Akıcı / Tereddütlü + Mobil Kamera Benzetimi Canlı Testi (80 Örnek)")
+        st.caption(
+            "Temiz, gölgeli, gürültülü ve mobil-kamera benzetimli 80 imza üzerinde canlı doğruluk/F1 ölçümü."
         )
-        if st.button("80 Örnekli H3 Sınıflandırma Testini Çalıştır"):
-            with st.spinner("80 imza analiz ediliyor..."):
+        if st.button("▶️ 80 Örnekli H3 Sınıflandırma Testini Çalıştır", type="primary", width="stretch"):
+            with st.spinner("80 imza klasik yöntemlerle analiz ediliyor..."):
                 rapor = akici_tereddutlu_degerlendir(skor_esigi=35.0)
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Doğruluk (Accuracy)", f"%{rapor['dogruluk_yuzde']:.2f}")
-            c2.metric("F1 Skoru", f"%{rapor['f1_yuzde']:.2f}")
-            c3.metric("Ort. Ön İşleme", f"{rapor['ort_on_isleme_ms']:.2f} ms")
-            c4.metric("Ort. Toplam Süre", f"{rapor['ort_toplam_ms']:.2f} ms")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Doğruluk (Accuracy)", f"%{rapor['dogruluk_yuzde']:.2f}")
+            m2.metric("F1 Skoru", f"%{rapor['f1_yuzde']:.2f}")
+            m3.metric("Ort. Ön İşleme", f"{rapor['ort_on_isleme_ms']:.2f} ms")
+            m4.metric("Ort. Toplam Süre", f"{rapor['ort_toplam_ms']:.2f} ms")
             st.table(
                 [
                     {"Metrik": "Akıcı / Tereddütlü Ort. Skor", "Değer": f"{rapor['akici_skor_ort']:.2f} / {rapor['tereddut_skor_ort']:.2f}"},
@@ -822,41 +924,55 @@ def teknik_analiz_ekrani_goster() -> None:
 
 
 # ==============================================================================
-# 4. PROGRAMIN BAŞLANGIÇ NOKTASI (main)
+# 6. PROGRAMIN BAŞLANGIÇ NOKTASI (main)
 # ==============================================================================
 
-# [Ana Uygulama]: Sayfa ayarını yapar ve kullanıcıyı Ana Doğrulama veya Teknik Analiz ekranına yönlendirir.
 def main() -> None:
-    """Streamlit uygulamasını başlatır."""
+    """Uygulamayı başlatır ve modern üst menüyle ilgili ekrana yönlendirir."""
     st.set_page_config(
         page_title="YZM209 İmza Doğrulama ve Tereddüt Analiz Sistemi",
         page_icon="✒️",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
-    uyumlu_css_uygula()
+    uygulama_stili_uygula()
 
-    st.title("✒️ İmza Doğrulama ve Tereddüt Analiz Sistemi")
-    st.caption(
-        "YZM209 Sayısal Görüntü İşleme · %100 Klasik Yöntemler (OpenCV, NumPy, SciPy, scikit-image)"
+    st.markdown(
+        """
+        <div class="app-hero">
+            <div class="app-hero-title">✒️ İmza Doğrulama ve Tereddüt Analiz Sistemi</div>
+            <div class="app-hero-sub">YZM209 Sayısal Görüntü İşleme · Klasik Morfoloji, Adaptif Eşikleme, EDT ve Sobel/Canny</div>
+            <div class="app-badges">
+                <span class="app-badge">⚡ Derin Öğrenmesiz (%100 Klasik DIP)</span>
+                <span class="app-badge">📱 Mobil &amp; Web Uyumlu</span>
+                <span class="app-badge">📊 2.200 CEDAR Doğrulamalı</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    gorunum = st.radio(
-        "Çalışma modu:",
-        options=[
-            "🎯 İmza Doğrulama (Ana Ekran)",
-            "🔬 Teknik Analiz & Ders Aşamaları (H1–H4)",
-        ],
-        index=0,
-        horizontal=True,
+    secenekler = [
+        "🛡️ İmza Doğrulama",
+        "🔬 Teknik Analiz",
+        "📊 Deneysel Sonuçlar",
+    ]
+    aktif_ekran = st.segmented_control(
+        "Uygulama Menüsü",
+        options=secenekler,
+        default=secenekler[0],
         label_visibility="collapsed",
+        width="stretch",
     )
+    if aktif_ekran is None:
+        aktif_ekran = secenekler[0]
 
-    st.divider()
-    if gorunum == "🎯 İmza Doğrulama (Ana Ekran)":
+    if aktif_ekran == secenekler[0]:
         dogrulama_ekrani_goster()
-    else:
+    elif aktif_ekran == secenekler[1]:
         teknik_analiz_ekrani_goster()
+    else:
+        deneysel_sonuclar_ekrani_goster()
 
 
 if __name__ == "__main__":
