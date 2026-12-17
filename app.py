@@ -8,6 +8,7 @@ Modern Uygulama Arayüzü (Masaüstü + iPhone Uyumlu):
 - 📊 Deneysel Sonuçlar: Gerçek CEDAR (2.200 imza) ve 80 örnekli canlı H3 sınıflandırma testi
 """
 
+import importlib
 import io
 
 import cv2
@@ -17,9 +18,17 @@ from PIL import Image, ImageOps
 import streamlit as st
 
 from evaluate_h3 import akici_tereddutlu_degerlendir, mobil_kamera_benzetimi
-from src.comparison import imza_profili_cikar, imzalari_karsilastir
+import src.comparison as _comparison_mod
 from src.pipeline import imza_analiz_et
 from src.samples import akici_imza_uret, tereddutlu_imza_uret
+
+# Streamlit Cloud sıcak güncellemesinde eski alt modül önbellekte kalırsa v4.0'a zorla yenile
+if getattr(_comparison_mod, "PROFIL_SURUM", "") != "v4.0":
+    _comparison_mod = importlib.reload(_comparison_mod)
+
+PROFIL_SURUM = getattr(_comparison_mod, "PROFIL_SURUM", "v4.0")
+imza_profili_cikar = _comparison_mod.imza_profili_cikar
+imzalari_karsilastir = _comparison_mod.imzalari_karsilastir
 
 
 # ==============================================================================
@@ -290,7 +299,12 @@ def uygulama_stili_uygula() -> None:
 
 
 def _oturum_durumu_hazirla() -> None:
-    """Sayfa yenilendiğinde eklenen referans/test imzalarını hafızada tutar."""
+    """Sayfa yenilendiğinde eklenen referans/test imzalarını hafızada tutar; eski sürüm verilerini temizler."""
+    if st.session_state.get("profil_surum") != PROFIL_SURUM:
+        st.session_state["ref_imzalar"] = []
+        st.session_state["test_imza"] = None
+        st.session_state["son_karsilastirma"] = None
+        st.session_state["profil_surum"] = PROFIL_SURUM
     st.session_state.setdefault("ref_imzalar", [])
     st.session_state.setdefault("ref_sayac", 0)
     st.session_state.setdefault("test_imza", None)
@@ -516,7 +530,7 @@ def dogrulama_ekrani_goster() -> None:
                 <div style="padding:14px 16px; border-radius:12px; border-left:6px solid {renk};
                             background-color:rgba(148, 163, 184, 0.08); margin-bottom:14px;">
                     <div style="font-size:0.86rem; opacity:0.80;">
-                        {karsilastirma['ref_sayisi']} Referans İmza · Klasik Görüntü İşleme Kararı
+                        {karsilastirma['ref_sayisi']} Referans İmza · Klasik Görüntü İşleme Kararı ({PROFIL_SURUM})
                     </div>
                     <div style="font-size:1.42rem; font-weight:800; color:{renk}; margin:4px 0;">
                         {simge} {karsilastirma['karar_etiketi']}
@@ -534,14 +548,18 @@ def dogrulama_ekrani_goster() -> None:
                 unsafe_allow_html=True,
             )
 
-            yapi_baski_ort = 0.6 * karsilastirma["yapisal_uyum"] + 0.4 * karsilastirma["baski_uyumu"]
+            yapi_baski_ort = 0.55 * karsilastirma["yapisal_uyum"] + 0.45 * karsilastirma["baski_uyumu"]
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Genel Uyum", f"%{oran:.1f}", f"{karsilastirma['ref_sayisi']} referans")
-            m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "Sobel + Zarf")
+            m2.metric(
+                "Şekil & Halka",
+                f"%{karsilastirma['sekil_uyumu']:.1f}",
+                f"Halka %{karsilastirma.get('halka_uyumu', 0.0):.0f}",
+            )
             m3.metric(
-                "Yapı & Baskı",
+                "Basış & Yapı",
                 f"%{yapi_baski_ort:.1f}",
-                f"Y:%{karsilastirma['yapisal_uyum']:.0f} · B:%{karsilastirma['baski_uyumu']:.0f}",
+                f"B:%{karsilastirma.get('basis_uyumu', karsilastirma['baski_uyumu']):.0f} · Y:%{karsilastirma['yapisal_uyum']:.0f}",
             )
             m4.metric(
                 "Akıcılık Uyumu",
@@ -943,7 +961,7 @@ def main() -> None:
             <div class="app-hero-title">✒️ İmza Doğrulama ve Tereddüt Analiz Sistemi</div>
             <div class="app-hero-sub">YZM209 Sayısal Görüntü İşleme · Klasik Morfoloji, Adaptif Eşikleme, EDT ve Sobel/Canny</div>
             <div class="app-badges">
-                <span class="app-badge">⚡ Derin Öğrenmesiz (%100 Klasik DIP)</span>
+                <span class="app-badge">⚡ v4.0 · Basış Haritası + Halka + Sobel</span>
                 <span class="app-badge">📱 Mobil &amp; Web Uyumlu</span>
                 <span class="app-badge">📊 2.200 CEDAR Doğrulamalı</span>
             </div>
