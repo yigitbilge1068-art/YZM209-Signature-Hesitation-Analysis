@@ -61,34 +61,49 @@ Bu belge, projedeki her dosya ve fonksiyonun ne yaptığını, hangi kod satır�
 
 ---
 
-## 3. Sözlü Savunma İçin Muhtemel 10 Soru ve Net Cevaplar
+## 3. Sözlü Savunma İçin Muhtemel 15 Soru ve İnsan Diliyle Net Cevaplar
 
 ### 1) Neden RGB/Gri yerine CIELAB `L*` kanalını kullandın?
-İmzalar mavi, siyah veya kırmızı tükenmez kalemle ve bazen hafif sararmış kağıtlara atılır. CIELAB renk uzayı parlaklığı (`L*`) renk bilgisinden (`a*, b*`) ayırdığı için mürekkep rengi ne olursa olsun kağıt-mürekkep parlaklık farkını bozulmadan yakalar.
+İmzalar mavi, siyah veya kırmızı kalemle ve bazen sarımsı ışık altındaki kağıtlara atılır. CIELAB renk uzayı parlaklığı (`L*`) renk bilgisinden (`a*, b*`) ayırdığı için kalem ya da ışık rengi değişse bile kağıt ile mürekkep arasındaki parlaklık farkını bozulmadan yakalar.
 
-### 2) Neden `cv2.THRESH_BINARY` yerine `cv2.THRESH_BINARY_INV` kullandın?
-Ders 11'de gördüğümüz gibi OpenCV ve morfolojik işlemler beyaz (`255`) pikselleri nesne, siyah (`0`) pikselleri arka plan kabul eder. İmza beyaz kağıt üzerinde koyu mürekkepten oluştuğu için `THRESH_BINARY_INV` kullanarak koyu mürekkebi beyaz (`255`) ön plana çevirdik.
+### 2) Tuz-biber gürültüsü mü kullandın, nasıl temizledin?
+Sentetik test görüntülerinde gerçek kamera bozulmasını test etmek için tuz-biber gürültüsü ekledik. Ön işleme aşamasında ise bunu temizlemek için **Medyan filtre (`cv2.medianBlur`)** kullandık. Çünkü ortalama veya Gauss filtresi siyah/beyaz nokta gürültüsünü etrafa yayıp bulanıklaştırır; Medyan filtre ise komşuluktaki ortanca değeri seçtiği için aykırı noktaları kenarları bozmadan tamamen siler. Ardından hafif bir **Gauss filtresi (`cv2.GaussianBlur`)** ile kağıt dokusu yumuşatılır.
 
-### 3) Neden Global Otsu yerine Adaptif Gauss eşiklemeyi tercih ettin?
-Global Otsu tüm resim için tek bir eşik değeri (`T`) seçer. Kağıdın bir köşesine gölge düştüğünde gölgeli kağıt pikselleri Otsu eşiğinin altında kalıp mürekkep gibi beyaz işaretlenir. `ADAPTIVE_THRESH_GAUSSIAN_C` ise her pikselin `51×51` komşuluğuna Gauss ağırlıklı ayrı yerel eşik hesaplayarak gölgeyi eler.
+### 3) Sensörün yok, kağıt fotoğrafından basınç noktalarını (`D1..Dn`) nasıl aldın?
+Kalem sensörü olmadan fiziksel basınç kağıtta iki görsel iz bırakır: (1) kalem bastırılıp yavaşladıkça **çizgi kalınlaşır**, (2) aynı yerde bekledikçe **mürekkep koyulaşır**. Biz 1 piksel iskelet üzerinde **Öklid Uzaklık Dönüşümü (`distance_transform_edt`)** ile çizgi kalınlığını (`w = 2 × EDT`), **Black-Hat (`MORPH_BLACKHAT`)** ile de gölgeden bağımsız mürekkep koyuluğunu ölçüyoruz. Normal kalınlığı `%38` (`1.38×`) aşan şişkin bölgeleri `cv2.connectedComponentsWithStats` ile ayrı ayrı bulup basınç/duraksama noktası (`D1..Dn`) olarak işaretliyoruz.
 
-### 4) Eşiklemeden önce neden sırasıyla `medianBlur` ve `GaussianBlur` uyguladın?
-Ders 8'de işlendiği gibi, tuz-biber (noktasal) gürültülerde ortalama/Gauss filtreleri noktayı yayarak bulanıklaştırır; `medianBlur` ise aykırı 0/255 noktalarını kenarları bozmadan tamamen siler. Ardından uygulanan hafif `GaussianBlur` ince kağıt dokusu ve sensör grenini yumuşatarak adaptif eşiklemede nokta gürültüsü çıkmasını önler.
+### 4) Normal iki çizgi kesişimi (X-kavşağı) neden yanlışlıkla basınç noktası çıkmıyor?
+İki çizgi üst üste geçtiğinde geometrik olarak genişlik artar ama bu her zaman duraksama değildir. `cv2.filter2D` konvolüsyonuyla iskelette 3 veya daha fazla komşusu olan kesişim (kavşak) noktalarını tespit ediyoruz; kavşak bölgesinde yalnızca çok aşırı kalınlık şişmesi (`>= 1.65×`) veya ekstra mürekkep koyulaşması varsa duraksama sayıyoruz.
 
-### 5) `MORPH_OPEN` (Açma) ile `MORPH_CLOSE` (Kapama) arasındaki fark nedir ve projede ne işe yaradılar?
-Açma (`(A ⊖ B) ⊕ B`) önce aşındırma sonra genleşme yapar; arka planda kalmış küçük izole beyaz gürültü noktalarını siler. Kapama (`(A ⊕ B) ⊖ B`) ise önce genleşme sonra aşındırma yapar; kağıt lifi yüzünden çizgi içinde oluşan 1–2 piksellik mikro kopuklukları birleştirir.
+### 5) Neden `cv2.THRESH_BINARY` yerine `cv2.THRESH_BINARY_INV` kullandın?
+OpenCV ve morfoloji fonksiyonları beyaz (`255`) pikselleri nesne, siyah (`0`) pikselleri arka plan kabul eder. Kağıt beyaz, mürekkep koyu olduğu için `THRESH_BINARY_INV` ile koyu mürekkebi beyaz (`255`) ön plana çevirdik.
 
-### 6) Sınır çıkarımında hangi formülü kullandın ve neden `cv2.subtract` seçtin?
-Ders 11'deki $\beta(A) = A - (A \ominus B)$ formülünü kullandım: temizlenmiş maskeden `3×3` çekirdekle aşındırılmış halini çıkardım. `cv2.subtract` fonksiyonu taşmayı (underflow) otomatik olarak 0'da kestiği için `uint8` matriste negatif taşma hatası oluşmaz.
+### 6) Neden Global Otsu yerine Adaptif Gauss eşiklemeyi tercih ettin?
+Global Otsu tüm resim için tek bir eşik değeri (`T`) seçer. Kağıdın bir köşesine gölge düştüğünde gölgeli kağıt Otsu eşiğinin altında kalıp mürekkep gibi beyaz işaretlenir (`~%32` hata). `ADAPTIVE_THRESH_GAUSSIAN_C` ise her pikselin `51×51` çevresine Gauss ağırlıklı kendi yerel eşiğini hesaplayarak gölgeyi eler (arka plan hatasında `%97+` azalma).
 
-### 7) `binary_fill_holes` uygularken 'o' veya 'e' gibi harflerin içi neden dolmadı?
-`scipy.ndimage.binary_fill_holes` tüm kapalı boşlukları doldurur. Bu yüzden yalnızca orijinal maskeyle farkından çıkan küçük (`<= 45 piksel`) kapalı iğne deliklerini maskeye ekledik; geniş harf halkaları ise açık bırakıldı.
+### 7) `MORPH_OPEN` (Açma) ile `MORPH_CLOSE` (Kapama) arasındaki fark nedir?
+Açma (`önce aşındırma, sonra genleşme`) arka plandaki küçük izole beyaz gürültü noktalarını siler. Kapama (`önce genleşme, sonra aşındırma`) ise kağıt lifi nedeniyle çizgi içinde oluşan 1–2 piksellik mikro kopuklukları birleştirir.
 
-### 8) İskelet çıkardıktan sonra çizgi kalınlığını nasıl ölçtün?
-`skimage.morphology.thin` ile 1 piksel kalınlığında orta eksen iskeletini çıkardık. Ardından `scipy.ndimage.distance_transform_edt` ile her mürekkep pikselinin en yakın kenara Öklid uzaklığını (yarıçapı) hesaplayıp iskelet üzerindeki değerleri 2 ile çarparak piksel cinsinden gerçek çizgi kalınlığını bulduk.
+### 8) Sınır çıkarımında hangi formülü kullandın ve neden `cv2.subtract` seçtin?
+Ders 11'deki $\beta(A) = A - (A \ominus B)$ formülünü kullandım: temiz maskeden `3×3` çekirdekle aşındırılmış hâlini çıkardım. `cv2.subtract` negatif değerleri otomatik `0` yaptığı için `uint8` matriste taşma (wrap-around) hatası oluşmaz.
 
-### 9) El titremesini `Sobel` ve `Canny` ile nasıl ölçtün ve neden kalınlığa göre `5×5`/`7×7` pencere seçtin?
-Ders 9'daki `cv2.Sobel` (büyüklük $\sqrt{g_x^2+g_y^2}$ ve yön $\text{atan2}(g_y, g_x)$) ve `cv2.Canny` kenar çıkarımını hem normal görüntüye hem de `GaussianBlur` ile yumuşatılmış görüntüye uyguladık. İnce 4–5 piksellik kalem çizgilerinde `9×9` bulanıklaştırma çizginin kendisini erittiği için ortalama kalınlık 6.5 px altındaysa `5×5`, üzerinde ise `7×7` pencere seçtik; böylece her kalınlıkta yüksek frekanslı tırtıkları doğru yakaladık.
+### 9) `binary_fill_holes` uygularken 'o' veya 'e' gibi harflerin içi neden dolmadı?
+`scipy.ndimage.binary_fill_holes` tüm kapalı boşlukları doldurur; biz orijinal maskeyle farkını alıp sadece `45 piksel` ve altındaki küçük iğne deliklerini doldurduk. Harf gözleri büyük olduğu için açık kaldı.
 
-### 10) Duraksama noktası (blob) ile normal iki çizgi kesişimini (X-kavşağı) nasıl ayırt ettin?
-İki çizgi kesiştiğinde geometrik olarak genişlik biraz artar ama her kesişim duraksama değildir. `cv2.filter2D` ile iskelette 3 veya daha fazla komşusu olan kavşak noktalarını bulduk; kavşak bölgelerinde yalnızca çok belirgin kalınlık şişmesi veya Black-Hat mürekkep koyuluğu birikmesi varsa duraksama (blob) olarak kabul ettik.
+### 10) İskeletin gerçekten 1 piksel kalınlığında ve kopuksuz olduğunu nasıl doğruladın?
+`skimage.morphology.thin` uyguladıktan sonra `cv2.filter2D` ile `2×2` tam dolu blok taraması yaptık (hiç `2×2` blok yoksa `%100` 1-px uyumlu). Kopukluk için de `3×3` komşuluk çekirdeğiyle tek komşulu uç noktaları bulup birbirine 4 pikselden yakın kırık uç çiftlerini saydık (CEDAR 2.200 imzada `%0.0019 < %2`).
+
+### 11) El titremesini Sobel ve Canny ile nasıl ölçtün, `atan2` ne işe yaradı?
+Ders 9'daki `cv2.Sobel` ile yatay (`gx`) ve dikey (`gy`) türevlerden hem gradyan büyüklüğünü ($\sqrt{g_x^2+g_y^2}$) hem de `np.arctan2(gy, gx)` ile kenarın yön açısını bulduk. Görüntüyü çizgi kalınlığına göre `5×5` veya `7×7` Gauss ile hafifçe yumuşatıp tekrar Sobel/Canny aldık. Akıcı imzada açı yönü neredeyse değişmez; titrek imzada ise tırtıklar eridiği için açı sapması ve Canny kenar farkı yükselir.
+
+### 12) Aynı kişi birebir aynı imzayı atamaz; el kayması ve farklı bastırmaya nasıl tolerans verdin?
+Piksel-piksel üst üste çakıştırma yapmıyoruz. Önce imzayı otomatik kırpıp standart `64×128` boyuta alıyoruz (telefonu yakın/uzak tutma etkisini siler). `8×16` yoğunluk haritasını `cv2.GaussianBlur` ile yumuşatıp `±1` hücre kaydırarak en iyi uyumu buluyoruz (harf biraz kaysa bile eşleşir). Ayrıca dairesel yumuşatmalı **8-yönlü Sobel yazı eğimi histogramı** `±10°` bilek eğimini, esnek baskı toleransı da hafif sert/hafif bastırmayı tolere ediyor.
+
+### 13) Fotoğrafta masa veya kitap kapağı varken sadece beyaz kağıdı nasıl ayırdın?
+Ders 4'teki `HSV` (doygunluk `S`) ve `CIELAB` (`L*`) kanallarını birlikte kullandık: beyaz kağıt hem parlak (`L*` yüksek) hem renksizdir (`S` düşük). Ders 9 Sobel ile kağıt kenar duvarlarını ayırıp Ders 11 açma, `binary_fill_holes` ve `EDT` iç yarıçapıyla en büyük düz kağıt dikdörtgenini bulup otomatik kırptık.
+
+### 14) Neden derin öğrenme (CNN/AI) kullanmadın?
+YZM209 dersinin amacı temel sayısal görüntü işleme yöntemlerini kavramak. Derin öğrenme kara kutudur ve GPU ister; bizim sistemimiz tamamen klasik yöntemlerle her pikselin neden puan aldığını ısı haritası ve metriklerle açıklayabiliyor ve CPU'da `~75–125 ms` gibi çok hızlı çalışıyor.
+
+### 15) `app.py` içindeki `st.session_state` ve `ImageOps.exif_transpose` ne işe yarıyor?
+Streamlit her buton tıklamasında kodu baştan çalıştırır; kullanıcının eklediği çoklu referans fotoğraflarının silinmemesi için bunları `st.session_state` hafızasında saklıyoruz. `ImageOps.exif_transpose` ise iPhone kamerasından gelen fotoğrafların yan veya ters dönmesini otomatik düzeltiyor.

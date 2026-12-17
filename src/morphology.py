@@ -99,6 +99,7 @@ def bir_piksel_uyumu_hesapla(iskelet_bool: np.ndarray) -> float:
     if toplam_px == 0:
         return 100.0
 
+    # 2x2'lik bir karede 4 pikselin tamamı beyazsa (toplam == 4) iskelet orada 1 pikselden kalındır
     iskelet_u8 = np.where(iskelet_bool, np.uint8(1), np.uint8(0))
     kare_2x2 = np.ones((2, 2), dtype=np.uint8)
     blok_toplam = cv2.filter2D(iskelet_u8, cv2.CV_16U, kare_2x2, anchor=(0, 0))
@@ -117,7 +118,8 @@ def morfolojik_analiz_yap(ikili_maske: np.ndarray, yontem: str = "thin") -> dict
     kapama_cekirdek = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     sinir_cekirdek = np.ones((3, 3), dtype=np.uint8)
 
-    # [Ders 11 - Morfolojik Açma]: Önce küçük gürültü noktalarını temizler (ince çizgi koruma kontrollü).
+    # [Ders 11 - Morfolojik Açma]: Önce 10 pikselden küçük nokta gürültülerini ve ince çıkıntıları siler.
+    # Çok ince tükenmez kalem imzalarında açma çizginin yarısından fazlasını eritirse açmayı atlayıp çizgiyi korur.
     temiz_nokta = kucuk_bilesenleri_sil(maske_u8, min_alan=10)
     acma_aday = cv2.morphologyEx(temiz_nokta, cv2.MORPH_OPEN, acma_cekirdek)
     if np.count_nonzero(temiz_nokta) > 0 and (
@@ -162,7 +164,8 @@ def morfolojik_analiz_yap(ikili_maske: np.ndarray, yontem: str = "thin") -> dict
         kopukluk_yuzde = ((kirik_sayisi + fazla_parca) / float(iskelet_piksel_sayisi)) * 100.0
     bir_piksel_uyum = bir_piksel_uyumu_hesapla(iskelet_bool)
 
-    # [Uzaklık Dönüşümü - EDT]: Her mürekkep pikselinin kenara en kısa Öklid uzaklığını hesaplar.
+    # [Uzaklık Dönüşümü - EDT]: Her mürekkep pikselinin en yakın kenara uzaklığını (yarıçapı) hesaplar.
+    # İskelet tam ortadan geçtiği için yarıçapı 2 ile çarpınca gerçek çizgi kalınlığını (piksel) buluruz.
     uzaklik_haritasi = distance_transform_edt(temiz_bool).astype(np.float32)
     iskelet_kalinliklari = (2.0 * uzaklik_haritasi[iskelet_bool]).astype(np.float32)
 

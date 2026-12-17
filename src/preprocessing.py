@@ -101,24 +101,26 @@ def on_isleme_uygula(
     hist_ham = cv2.calcHist([l_ham], [0], None, [256], [0, 256]).flatten()
     hist_kontrast = cv2.calcHist([l_kontrast], [0], None, [256], [0, 256]).flatten()
 
-    # [Ders 8 - Medyan Filtre]: Tuz-biber (noktasal) gürültüyü kenarları koruyarak temizler.
+    # [Ders 8 - Medyan Filtre]: Fotoğraftaki tekil tuz-biber (siyah/beyaz nokta) gürültülerini kenarı bozmadan siler.
+    # Ortalama/Gauss filtre tuz-biberi etrafa yayar; Medyan ortanca değeri aldığı için noktayı tamamen yok eder.
     m_k = medyan_boyut if medyan_boyut % 2 == 1 else medyan_boyut + 1
     if m_k >= 3:
         l_medyan = cv2.medianBlur(l_kontrast, m_k)
     else:
         l_medyan = l_kontrast.copy()
 
-    # [Ders 8 - Gauss Filtre]: İnce kağıt/sensör grenini merkeze ağırlık vererek yumuşatır.
+    # [Ders 8 - Gauss Filtre]: Medyandan sonra kalan hafif kağıt dokusu ve kamera grenini yumuşatır.
     g_k = gauss_boyut if gauss_boyut % 2 == 1 else gauss_boyut + 1
     if g_k >= 3:
         gurultusuz_l = cv2.GaussianBlur(l_medyan, (g_k, g_k), 0)
     else:
         gurultusuz_l = l_medyan.copy()
 
-    # [Ders 5 - Görüntü Negatifi]: 255 - r işlemiyle koyu mürekkebi parlak (yüksek) değerlere taşır.
+    # [Ders 5 - Görüntü Negatifi]: 255 - L* işlemiyle koyu mürekkebi yüksek (parlak) sayısal değerlere çevirir.
     negatif_l = 255 - gurultusuz_l
 
-    # [Ders 11 - Black-Hat Morfolojik İşlemi]: (A • B) - A ile açık kağıttaki koyu mürekkebi gölgeden bağımsız çıkarır.
+    # [Ders 11 - Black-Hat Morfolojik İşlemi]: Kapama(L*) - L* farkıyla gölgeden bağımsız mürekkep koyuluğunu çıkarır.
+    # Kağıdın bir köşesi gölgeli bile olsa sadece yerel olarak koyu olan kalem mürekkebini öne çıkarır.
     bh_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27))
     blackhat = cv2.morphologyEx(gurultusuz_l, cv2.MORPH_BLACKHAT, bh_kernel)
     maks_bh = max(float(np.max(blackhat)), 40.0)

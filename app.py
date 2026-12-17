@@ -23,7 +23,11 @@ from src.pipeline import imza_analiz_et
 from src.samples import akici_imza_uret, tereddutlu_imza_uret
 
 
-# [Ders 2 - BGR -> RGB Dönüşümü]: OpenCV görüntüsünü Streamlit/Matplotlib gösterimi için RGB yapar.
+# ==============================================================================
+# 1. YARDIMCI GÖRÜNTÜ VE GRAFİK FONKSİYONLARI
+# ==============================================================================
+
+# [Ders 2 - BGR -> RGB Dönüşümü]: OpenCV renkleri BGR (Mavi-Yeşil-Kırmızı) tutar; ekranda doğru görünmesi için RGB yapar.
 def bgr_to_rgb(bgr: np.ndarray) -> np.ndarray:
     """OpenCV BGR matrisini RGB renk sırasına çevirir."""
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
@@ -214,10 +218,16 @@ def uyumlu_css_uygula() -> None:
     )
 
 
+# ==============================================================================
+# 2. ANA EKRAN: ÇOKLU REFERANSLI İMZA DOĞRULAMA (TELEFON & SUNUM MODU)
+# ==============================================================================
+
+# [Oturum Hafızası]: Streamlit her buton tıklamasında sayfayı baştan çalıştırır;
+# yüklenen referans ve test imzalarının kaybolmaması için verileri session_state içinde saklarız.
 def _oturum_durumu_hazirla() -> None:
     """Çoklu referans imza ekleme ve sonuç durumu için Streamlit oturum anahtarlarını başlatır."""
     st.session_state.setdefault("ref_imzalar", [])
-    st.session_state.setdefault("ref_sayac", 0)
+    st.session_state.setdefault("ref_sayac", 0)  # Her ekleme/silmede dosya yükleyiciyi sıfırlamak için sayaç
     st.session_state.setdefault("test_imza", None)
     st.session_state.setdefault("test_sayac", 0)
     st.session_state.setdefault("son_karsilastirma", None)
@@ -432,12 +442,13 @@ def dogrulama_ekrani_goster() -> None:
             unsafe_allow_html=True,
         )
 
+        yapi_baski_ort = 0.6 * karsilastirma["yapisal_uyum"] + 0.4 * karsilastirma["baski_uyumu"]
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Genel Uyum", f"%{karsilastirma['uyum_yuzdesi']:.1f}", f"{karsilastirma['ref_sayisi']} referans")
         m2.metric("Şekil & Eğim", f"%{karsilastirma['sekil_uyumu']:.1f}", "8×16 kaymalı + Sobel yön")
         m3.metric(
             "Yapı & Baskı",
-            f"%{(0.6 * karsilastirma['yapisal_uyum'] + 0.4 * karsilastirma['baski_uyumu']):.1f}",
+            f"%{yapi_baski_ort:.1f}",
             f"Yapı %{karsilastirma['yapisal_uyum']:.0f} · Baskı %{karsilastirma['baski_uyumu']:.0f}",
         )
         m4.metric(
@@ -496,6 +507,10 @@ def dogrulama_ekrani_goster() -> None:
                 width="stretch",
             )
 
+
+# ==============================================================================
+# 3. TEKNİK ANALİZ MODU: TÜM DERS AŞAMALARI (H1–H4) VE DENEYSEL SONUÇLAR
+# ==============================================================================
 
 # [Teknik Analiz Modu]: Tüm H1–H4 ders aşamalarını, parametreleri ve deneysel doğrulamayı sunar.
 def teknik_analiz_ekrani_goster() -> None:
@@ -806,7 +821,11 @@ def teknik_analiz_ekrani_goster() -> None:
             )
 
 
-# [Ana Uygulama]: Sade doğrulama ana ekranı ile gelişmiş teknik analiz ekranı arasında geçiş sağlar.
+# ==============================================================================
+# 4. PROGRAMIN BAŞLANGIÇ NOKTASI (main)
+# ==============================================================================
+
+# [Ana Uygulama]: Sayfa ayarını yapar ve kullanıcıyı Ana Doğrulama veya Teknik Analiz ekranına yönlendirir.
 def main() -> None:
     """Streamlit uygulamasını başlatır."""
     st.set_page_config(

@@ -33,14 +33,14 @@ def imza_analiz_et(
     """İmza görüntüsünü uçtan uca klasik yöntemlerle analiz eder ve sonuç sözlüğü döndürür."""
     toplam_baslangic = time.perf_counter()
 
-    # 1. Aşama: Ön İşleme (Ders 2, 4, 5, 6, 8, 11)
+    # 1. Aşama — Ön İşleme: Görüntüyü standart boyuta alıp CIELAB L*, kontrast germe, Medyan+Gauss ve Black-Hat uygular
     on_isleme = on_isleme_uygula(
         goruntu_bgr=goruntu_bgr,
         maks_boyut=maks_boyut,
         histogram_esitle=histogram_esitle,
     )
 
-    # Referans arka plan maskesi verildiyse ve görüntü küçültüldüyse maskeyi de eşleştir
+    # Sentetik testlerde doğruluk ölçümü için verilen referans arka plan maskesini yeni boyuta eşleştirir
     ref_arka_plan = referans_arka_plan
     if (
         referans_arka_plan is not None
@@ -56,7 +56,7 @@ def imza_analiz_et(
             > 0
         )
 
-    # 2. Aşama: Global Otsu vs Adaptif Gauss Eşikleme (Ders 10)
+    # 2. Aşama — Eşikleme (Ders 10): Global Otsu ile Adaptif Gauss eşiklemeyi kıyaslayıp siyah-beyaz maske üretir
     esikleme = esikleme_karsilastir(
         gurultusuz_l=on_isleme["gurultusuz_l"],
         murekkep_koyulugu=on_isleme["murekkep_koyulugu"],
@@ -65,13 +65,13 @@ def imza_analiz_et(
         referans_arka_plan=ref_arka_plan,
     )
 
-    # 3. Aşama: Morfoloji, Sınır Çıkarımı, 1-px İskelet ve EDT (Ders 7, 11)
+    # 3. Aşama — Morfoloji ve İskelet (Ders 7 & 11): Açma/kapama, delik doldurma, sınır, 1-px iskelet ve EDT kalınlık ölçer
     morfoloji = morfolojik_analiz_yap(
         ikili_maske=esikleme["adaptif_maske"],
         yontem=inceltme_yontemi,
     )
 
-    # 4. Aşama: Kalınlık Varyansı, Mürekkep Yoğunluğu, Blob ve Sobel/Canny Titreme (Ders 7, 8, 9, 11)
+    # 4. Aşama — Öznitelik Çıkarımı (Ders 7, 8, 9, 11): Kalınlık CV, koyuluk, duraksama (blob) ve Sobel/Canny titreme çıkarır
     oznitelikler = oznitelik_cikar(
         gurultusuz_l=on_isleme["gurultusuz_l"],
         murekkep_koyulugu=on_isleme["murekkep_koyulugu"],
@@ -82,7 +82,7 @@ def imza_analiz_et(
         iskelet_kalinliklari=morfoloji["iskelet_kalinliklari"],
     )
 
-    # 5. Aşama: 0-100 Tereddüt Skoru ve Colormap Isı Haritası (Ders 4, 8)
+    # 5. Aşama — Puanlama ve Isı Haritası (Ders 4 & 8): 0-100 Tereddüt Skoru ve JET/HOT renkli basınç haritası üretir
     skorlama = tereddut_skoru_hesapla(
         bgr=on_isleme["bgr"],
         temiz_maske=morfoloji["temiz_maske"],

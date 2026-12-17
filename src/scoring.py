@@ -47,10 +47,11 @@ def isi_haritasi_olustur(
     taban_r = max(float(np.median(uzaklik_haritasi[on_plan_bool])), 1.0)
     medyan_koyuluk = float(np.median(murekkep_koyulugu[on_plan_bool]))
 
-    # 1) Yerel kalınlık fazlalığı (baskı / yavaşlama)
+    # [Basınç Isı Haritasının 4 Bileşeni]: Sensör olmadan kağıt üzerindeki görsel basınç izlerini toplar.
+    # 1) Yerel kalınlık fazlalığı: Kalem bastırılıp yavaşladıkça çizgi kalınlaşır (EDT yarıçap artışı)
     kalinlik_asimi = np.clip((uzaklik_haritasi - taban_r) / max(0.85 * taban_r, 1.0), 0.0, 1.0)
 
-    # 2) Yerel mürekkep koyuluğu fazlalığı
+    # 2) Yerel mürekkep koyuluğu: Kalem duraksadıkça kağıda daha fazla mürekkep geçer (Black-Hat koyuluğu)
     koyuluk_asimi = np.clip(
         (murekkep_koyulugu - max(medyan_koyuluk - 0.05, 0.20)) / 0.45, 0.0, 1.0
     )
@@ -85,10 +86,11 @@ def isi_haritasi_olustur(
         np.float32
     )
 
-    # [Ders 4 - OpenCV Colormap Renklendirmesi]: Gri ısı haritasını COLORMAP_JET veya COLORMAP_HOT ile boyar.
+    # [Ders 4 - OpenCV Colormap Renklendirmesi]: Gri ısı haritasını mavi->sarı->kırmızı (JET/HOT) renklere boyar.
     isi_u8 = np.clip(yerel_isi_haritasi * 255.0, 0, 255).astype(np.uint8)
     cmap_kodu = cv2.COLORMAP_HOT if renk_haritasi_turu.upper() == "HOT" else cv2.COLORMAP_JET
     renkli_harita = cv2.applyColorMap(isi_u8, cmap_kodu)
+    # 2B maskeyi 3 renk kanalına (B, G, R) uygulayabilmek için [:, :, None] ile 3. eksen eklenir
     salt_isi_bgr = np.where(cizgi_bandi[:, :, None], renkli_harita, np.uint8(20))
 
     # [Ders 2 - Gri Zemin Üzerine Ağırlıklı Bindirme]: Orijinal imzayı arka planda bırakarak ısıyı bindirir.

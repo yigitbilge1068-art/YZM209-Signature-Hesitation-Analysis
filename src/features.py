@@ -37,12 +37,15 @@ def duraksama_noktalarini_bul(
     komsu_sayisi = cv2.filter2D(iskelet_u8, cv2.CV_16U, komsu_cekirdek)
     kavsaklar = np.where(iskelet_bool & (komsu_sayisi >= 3), np.uint8(255), np.uint8(0))
 
-    # [Ders 11 - Genleşme]: Kesişim bölgelerinin hemen çevresini kavşak bölgesi olarak genişletir.
-    kavsak_cap = max(5, int(round(taban_r * 2.5)) | 1)
+    # [Ders 11 - Genleşme]: Kesişim bölgelerinin hemen çevresini kavşak alanı olarak genişletir.
+    kavsak_cap = max(5, int(round(taban_r * 2.5)))
+    if kavsak_cap % 2 == 0:
+        kavsak_cap += 1  # Morfolojik çekirdek boyutu tek sayı olmalıdır
     kavsak_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kavsak_cap, kavsak_cap))
     kavsak_bolgesi = cv2.dilate(kavsaklar, kavsak_kernel) > 0
 
-    # Normal kalınlığı en az 1.38 kat veya 1.15 px aşan pikselleri şişme adayı seç
+    # [Basınç / Duraksama Adayı]: Sensör olmadan kağıt üstündeki basıncı çizgi genişlemesinden yakalar.
+    # İmzanın normal çizgi yarıçapını en az %38 (1.38 kat) ve 1.15 px aşan şişkin noktalar aday seçilir.
     edt_yumusak = cv2.GaussianBlur(uzaklik_haritasi, (5, 5), 0)
     sisme_maskesi = np.where(
         on_plan_bool & (edt_yumusak >= taban_r * 1.38) & ((edt_yumusak - taban_r) >= 1.15),
@@ -50,9 +53,10 @@ def duraksama_noktalarini_bul(
         np.uint8(0),
     )
 
-    # [Ders 11 - Morfolojik Açma]: Tek piksellik şişme gürültülerini temizler.
+    # [Ders 11 - Morfolojik Açma]: 1-2 piksellik rastgele şişme gürültülerini eler.
     sisme_maskesi = cv2.morphologyEx(sisme_maskesi, cv2.MORPH_OPEN, np.ones((3, 3), dtype=np.uint8))
 
+    # Her şişkin mürekkep adasını tek tek ayırıp merkezini ve boyutunu bulur
     etiket_sayisi, etiketler, istatistikler, merkezler = cv2.connectedComponentsWithStats(
         sisme_maskesi, connectivity=8
     )
@@ -121,7 +125,7 @@ def kenar_titremesi_hesapla(
         sobel_ort = float(np.mean(sobel_buyukluk[sinir_bool]))
         sobel_std = float(np.std(sobel_buyukluk[sinir_bool]))
 
-        # Ham ve yumuşatılmış kenar normal yönleri arasındaki açısal sapma (radyan)
+        # İki açı farkını -pi/+pi sınırında yanlış sıçrama yapmaması için en kısa açıya çevirir
         fark = sobel_yon[sinir_bool] - sobel_yon_yumusak[sinir_bool]
         aci_farki = np.abs(np.arctan2(np.sin(fark), np.cos(fark)))
         yon_salinimi = float(np.mean(aci_farki))

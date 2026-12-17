@@ -50,7 +50,9 @@ def beyaz_kagit_bolgesi_bul(goruntu_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
     saf_kagit = np.where((l_ch >= l_esik) & (s_ch <= 40) & (grad < 48.0), np.uint8(255), np.uint8(0))
 
     # [Ders 11 - Morfolojik Açma]: Kağıt ile arka plandaki beyaz yazılar arasındaki ince köprüleri koparır.
-    k_ac = max(5, int(round(min(h, w) * 0.015)) | 1)
+    k_ac = max(5, int(round(min(h, w) * 0.015)))
+    if k_ac % 2 == 0:
+        k_ac += 1  # Çekirdek boyutu tek sayı olmalı
     saf_kagit = cv2.morphologyEx(
         saf_kagit, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_ac, k_ac))
     )
@@ -187,7 +189,9 @@ def kenar_artiklarini_temizle(ikili_maske: np.ndarray) -> np.ndarray:
         temiz[etiketler == etiket] = 255
 
     # [Ders 11 - Genleşme ile Ana İmza Kümesi Seçimi]: Kağıt üzerindeki uzak küçük toz/gölge beneklerini ayıklar.
-    k_grup = max(15, int(round(min(yukseklik, genislik) * 0.08)) | 1)
+    k_grup = max(15, int(round(min(yukseklik, genislik) * 0.08)))
+    if k_grup % 2 == 0:
+        k_grup += 1  # Genleşme çekirdeği tek sayı olmalı
     kume_maske = cv2.dilate(temiz, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_grup, k_grup)))
     g_sayisi, g_etiketler, _, _ = cv2.connectedComponentsWithStats(kume_maske, connectivity=8)
     if g_sayisi > 2:
@@ -265,7 +269,9 @@ def sekil_ozellikleri_cikar(temiz_maske: np.ndarray) -> dict:
     norm_u8 = cv2.resize(kirpilmis, (128, 64), interpolation=cv2.INTER_AREA)
     norm_f = norm_u8.astype(np.float64) / 255.0
 
-    # [Ders 8 - Gauss Yumuşatmalı 8×16 Uzamsal Harita]: Harf/çubuk kaymalarına esnek tolerans verir.
+    # [Ders 8 - Gauss Yumuşatmalı 8×16 Uzamsal Harita]:
+    # 64×128 maskeyi 8 satır × 16 sütunluk küçük kutucuklara bölüp her kutunun mürekkep ortalamasını alır,
+    # sonra 3×3 Gauss ile hafifçe yayarak küçük harf kaymalarına esnek tolerans kazandırır.
     ham_8x16 = norm_f.reshape(8, 8, 16, 8).mean(axis=(1, 3)).astype(np.float32)
     harita_8x16 = cv2.GaussianBlur(ham_8x16, (3, 3), 0).astype(np.float64)
 
@@ -366,7 +372,7 @@ def _pearson_benzerligi(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def _kaymali_harita_benzerligi(ref_harita: np.ndarray, test_harita: np.ndarray) -> float:
-    """Doğal el kaymalarını tolere etmek için ±1 hücre kaydırmayla en iyi Pearson uyumunu bulur."""
+    """Aynı kişi imzasını atarken harfler hafif kayabildiği için ±1 hücre kaydırıp en iyi uyumu bulur."""
     en_iyi = _pearson_benzerligi(ref_harita.flatten(), test_harita.flatten())
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
