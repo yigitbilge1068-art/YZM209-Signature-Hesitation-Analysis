@@ -1,6 +1,6 @@
 # İmza Görüntülerinde Adaptif Eşikleme ve Morfolojik İnceltme ile Mürekkep Kalınlığı ve Tereddüt Analiz Sistemi
 
-**YZM209 – Sayısal Görüntü İşleme Bireysel Projesi (Final Sürüm — %100 Tamamlandı)**  
+**YZM209 – Sayısal Görüntü İşleme Bireysel Projesi (2. Hafta — %95 Genel İlerleme)**  
 **Öğrenci:** `251478059` – Yiğit Bilge
 
 Bu proje, el yazısı imza görüntülerindeki **mürekkep kalınlığı değişimlerini**, **kalem duraksama (blob) noktalarını** ve **yüksek frekanslı el titremesini** yalnızca ders kapsamında işlenen klasik sayısal görüntü işleme yöntemleriyle (`OpenCV`, `NumPy`, `SciPy`, `scikit-image`, `Matplotlib`, `Streamlit`) analiz ederek açıklanabilir bir **0–100 Tereddüt Skoru** ve renkli **Basınç/Tereddüt Isı Haritası** üretir.
@@ -9,12 +9,12 @@ Bu proje, el yazısı imza görüntülerindeki **mürekkep kalınlığı değiş
 
 ---
 
-## Proje İlerleme Durumu — Genel İlerleme: %100 (Tamamlandı)
+## Proje İlerleme Durumu — Genel İlerleme: %95 (2. Hafta — Yazılım Tamamlandı)
 
-- [x] **H1 (%100):** Düzensiz aydınlatmalı ve gölgeli imza görüntülerinde arka plan temizleme ve ön işleme hattının kurulması. (`CIELAB L*`, doğrusal kontrast germe, `255 - L*` negatif, `medianBlur`, `GaussianBlur`, `MORPH_BLACKHAT` ve `ADAPTIVE_THRESH_GAUSSIAN_C` ile gölgeli testlerde `~6 ms` ön işleme ve Global Otsu'ya göre **`%97.67`** arka plan FP azalması; CEDAR 2.200 imzada **`4.76 ms`** ortalama ön işleme doğrulanmıştır.)
+- [x] **H1 (%100):** Düzensiz aydınlatmalı ve gölgeli imza görüntülerinde arka plan temizleme ve ön işleme hattının kurulması. (`CIELAB L*`, doğrusal kontrast germe, `255 - L*` negatif, `medianBlur`, `GaussianBlur`, `MORPH_BLACKHAT`, `ADAPTIVE_THRESH_GAUSSIAN_C` ve ışık/gölge dengeleme ile gölgeli testlerde `~6 ms` ön işleme ve Global Otsu'ya göre **`%97.67`** arka plan FP azalması; CEDAR 2.200 imzada **`4.76 ms`** ortalama ön işleme doğrulanmıştır.)
 - [x] **H2 (%100):** Morfolojik inceltme, uzaklık dönüşümü ve yoğunluk analizi ile mürekkep kalınlığı/basınç ısı haritası üretilmesi. (`MORPH_OPEN`/`CLOSE`, küçük `binary_fill_holes`, $\beta(A) = A - (A \ominus B)$ sınır çıkarımı, 1-px `thin`/`skeletonize`, `distance_transform_edt`, kavşak korumalı blob tespiti, Sobel/Canny kenar titreme indeksi ve `COLORMAP_JET`/`HOT` basınç ısı haritası tamamlandı; CEDAR 2.200 imzada `%100.00` 1-px uyum ve `%0.0019` kopukluk elde edildi.)
-- [x] **H3 (%100):** Açık kaynaklı CEDAR veri kümesi ve mobil kamera benzetimli test seti üzerinde akıcı/tereddütlü sınıflandırma başarımının değerlendirilmesi. (80 örnekli Akıcı/Tereddütlü + Mobil Kamera Benzetimi setinde **`%100.00` Doğruluk / F1** ve `123.61 ms` ortalama toplam süre; 55 yazarlı / 2.200 imzalı gerçek **CEDAR** veri kümesinde `75.77 ms` ortalama analiz süresi ve yazar-bağımlı klasik DIP doğrulamada **`%84.72` Doğruluk / `%84.57` F1** ölçüldü.)
-- [x] **H4 (%100):** Etkileşimli kullanıcı arayüzünün (Streamlit) geliştirilmesi, deneysel karşılaştırmaların ve final dokümantasyonun tamamlanması. (5 sekmeli `app.py`, mobil kamera benzetim seçeneği, canlı H3 test ekranı, `ARCHITECTURE.md`, `KOD_ACIKLAMASI.md` ve `evaluate_h3.py` tamamlandı.)
+- [ ] **H3 (%95):** Açık kaynaklı CEDAR veri kümesi ve gerçek ortam (mobil kamera) test seti üzerinde akıcı/tereddütlü sınıflandırma başarımının değerlendirilmesi. (80 örnekli Akıcı/Tereddütlü + Mobil Kamera Benzetimi setinde **`%100.00` Doğruluk / F1** ve `123.61 ms` ortalama toplam süre; 55 yazarlı / 2.200 imzalı gerçek **CEDAR** veri kümesinde `75.77 ms` ortalama analiz süresi ve yazar-bağımlı klasik DIP doğrulamada **`%84.72` Doğruluk / `%84.57` F1** ölçüldü. Farklı kalem/ışık koşullarında son saha doğrulaması 3. haftada eklenecektir.)
+- [ ] **H4 (%85):** Etkileşimli kullanıcı arayüzünün (Streamlit) geliştirilmesi, deneysel karşılaştırmaların ve final raporunun tamamlanması. (3 ekranlı mobil/web uyumlu `app.py`, Streamlit Cloud canlı yayını, 7/7 birim testi, `ARCHITECTURE.md` ve `README.md` tamamlandı; final raporu ve sunum 3. haftada tamamlanacaktır.)
 
 ---
 
